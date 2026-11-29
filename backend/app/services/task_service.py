@@ -214,6 +214,26 @@ class TaskService:
 
             self.db.commit()
 
+            # Emit automation trigger TASK_CREATED
+            try:
+                from app.core.events import emit_event
+                emit_event(
+                    db=self.db,
+                    trigger_type="TASK_CREATED",
+                    user_id=user_id,
+                    event_context={
+                        "task_id": str(created.id),
+                        "title": created.title,
+                        "priority": created.priority.value if hasattr(created.priority, "value") else str(created.priority),
+                        "status": created.status.value if hasattr(created.status, "value") else str(created.status),
+                        "category_id": str(created.category_id) if created.category_id else None,
+                        "project_id": str(created.project_id) if created.project_id else None,
+                    },
+                    dedup_key=f"task:{created.id}:CREATED",
+                )
+            except Exception:
+                pass
+
             # Re-fetch with relations loaded
             full_task = self.repo.get_by_id(created.id, user_id)
             return self._to_response(full_task or created)
@@ -375,6 +395,36 @@ class TaskService:
                 )
 
             self.db.commit()
+
+            # Emit automation triggers for task updates
+            try:
+                from app.core.events import emit_event
+                event_ctx = {
+                    "task_id": str(updated.id),
+                    "title": updated.title,
+                    "priority": updated.priority.value if hasattr(updated.priority, "value") else str(updated.priority),
+                    "status": updated.status.value if hasattr(updated.status, "value") else str(updated.status),
+                    "category_id": str(updated.category_id) if updated.category_id else None,
+                    "project_id": str(updated.project_id) if updated.project_id else None,
+                }
+                if "status" in changes:
+                    emit_event(
+                        db=self.db,
+                        trigger_type="TASK_STATUS_CHANGED",
+                        user_id=user_id,
+                        event_context=event_ctx,
+                        dedup_key=f"task:{updated.id}:STATUS_{updated.status}:{datetime.now(timezone.utc).timestamp()}",
+                    )
+                if updated.status == TaskStatus.COMPLETED and old_status != TaskStatus.COMPLETED:
+                    emit_event(
+                        db=self.db,
+                        trigger_type="TASK_COMPLETED",
+                        user_id=user_id,
+                        event_context=event_ctx,
+                        dedup_key=f"task:{updated.id}:COMPLETED:{datetime.now(timezone.utc).date()}",
+                    )
+            except Exception:
+                pass
 
             full_task = self.repo.get_by_id(updated.id, user_id)
             return self._to_response(full_task or updated)

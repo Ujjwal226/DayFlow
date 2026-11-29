@@ -59,6 +59,14 @@ class Settings(BaseSettings):
     AUTH_EMAIL_COOLDOWN_PER_EMAIL_MINUTES: int = 2
     RATE_LIMIT_SALT: str = "dayflow-rate-limit-salt-change-me"
 
+    # Integration & Security Encryption Settings (Fernet / AES-256)
+    INTEGRATION_ENCRYPTION_KEY: str = "tVv5F3m9J_X8Pq0kL4r2W7yA1c6E9b8D3f5G7h2J4k8="
+
+    # Google Calendar OAuth 2.0 Settings
+    GOOGLE_CLIENT_ID: str = ""
+    GOOGLE_CLIENT_SECRET: str = ""
+    GOOGLE_REDIRECT_URI: str = "http://localhost:5173/settings/integrations"
+
     # Trusted Proxies (IPs or CIDRs whose X-Forwarded-For headers are trusted)
     TRUSTED_PROXIES: Union[List[str], str] = []
 

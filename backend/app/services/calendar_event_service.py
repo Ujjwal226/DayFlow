@@ -73,6 +73,26 @@ class CalendarEventService:
         )
 
         created = self.repo.create(event, commit=True)
+
+        # Emit automation trigger CALENDAR_EVENT_CREATED
+        try:
+            from app.core.events import emit_event
+            emit_event(
+                db=self.db,
+                trigger_type="CALENDAR_EVENT_CREATED",
+                user_id=user_id,
+                event_context={
+                    "event_id": str(created.id),
+                    "title": created.title,
+                    "description": created.description or "",
+                    "location": created.location or "",
+                    "is_all_day": created.is_all_day,
+                },
+                dedup_key=f"cal_event:{created.id}:CREATED",
+            )
+        except Exception:
+            pass
+
         return self._to_response(created)
 
     def get_event(self, event_id: uuid.UUID, user_id: uuid.UUID) -> CalendarEventResponse:
@@ -175,6 +195,26 @@ class CalendarEventService:
         event.end_date = target_end_date
 
         updated = self.repo.update(event, commit=True)
+
+        # Emit automation trigger CALENDAR_EVENT_UPDATED
+        try:
+            from app.core.events import emit_event
+            emit_event(
+                db=self.db,
+                trigger_type="CALENDAR_EVENT_UPDATED",
+                user_id=user_id,
+                event_context={
+                    "event_id": str(updated.id),
+                    "title": updated.title,
+                    "description": updated.description or "",
+                    "location": updated.location or "",
+                    "is_all_day": updated.is_all_day,
+                },
+                dedup_key=f"cal_event:{updated.id}:UPDATED:{datetime.now(timezone.utc).timestamp()}",
+            )
+        except Exception:
+            pass
+
         return self._to_response(updated)
 
     def delete_event(self, event_id: uuid.UUID, user_id: uuid.UUID) -> None:
@@ -236,6 +276,26 @@ class CalendarEventService:
         )
 
         created = self.repo.create(event, commit=True)
+
+        # Emit automation trigger CALENDAR_EVENT_CREATED
+        try:
+            from app.core.events import emit_event
+            emit_event(
+                db=self.db,
+                trigger_type="CALENDAR_EVENT_CREATED",
+                user_id=user_id,
+                event_context={
+                    "event_id": str(created.id),
+                    "title": created.title,
+                    "description": created.description or "",
+                    "location": created.location or "",
+                    "is_all_day": created.is_all_day,
+                },
+                dedup_key=f"cal_event:{created.id}:CREATED",
+            )
+        except Exception:
+            pass
+
         return self._to_response(created)
 
     def get_unified_feed_from_strings(

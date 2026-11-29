@@ -297,6 +297,27 @@ class FocusService:
             pass
 
         self.db.commit()
+
+        # Emit automation trigger FOCUS_SESSION_COMPLETED
+        try:
+            from app.core.events import emit_event
+            emit_event(
+                db=self.db,
+                trigger_type="FOCUS_SESSION_COMPLETED",
+                user_id=user_id,
+                event_context={
+                    "session_id": str(session.id),
+                    "session_type": session.session_type,
+                    "actual_duration_seconds": actual_dur,
+                    "focus_minutes": round(actual_dur / 60),
+                    "task_id": str(session.task_id) if session.task_id else None,
+                    "project_id": str(session.project_id) if session.project_id else None,
+                },
+                dedup_key=f"focus:{session.id}:COMPLETED",
+            )
+        except Exception:
+            pass
+
         return self._serialize_session(updated, now)
 
     def abandon_session(self, user_id: uuid.UUID, session_id: uuid.UUID) -> FocusSessionResponse:

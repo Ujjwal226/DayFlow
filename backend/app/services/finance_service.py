@@ -651,6 +651,25 @@ class FinanceService:
                 rule.last_generated_occurrence = occ_date
                 processed_count += 1
 
+                # Emit automation trigger RECURRING_TRANSACTION_GENERATED
+                try:
+                    from app.core.events import emit_event
+                    emit_event(
+                        db=self.db,
+                        trigger_type="RECURRING_TRANSACTION_GENERATED",
+                        user_id=rule.user_id,
+                        event_context={
+                            "rule_id": str(rule.id),
+                            "transaction_id": str(tx.id),
+                            "amount": float(rule.amount),
+                            "currency": rule.currency,
+                            "occurrence_date": occ_date.isoformat(),
+                        },
+                        dedup_key=f"recurring_tx:{rule.id}:{occ_date}",
+                    )
+                except Exception:
+                    pass
+
             anchor_day = rule.start_date.day if rule.start_date else None
             next_occ = advance_next_occurrence(occ_date, rule.frequency, anchor_day=anchor_day)
             if rule.end_date and next_occ > rule.end_date:
@@ -772,6 +791,30 @@ class FinanceService:
                 raise ValueError(f"Cannot withdraw {goal.currency} {data.amount}: only {goal.currency} {current_saved} available in savings goal")
 
         entry = self.repo.add_savings_entry(user_id, goal_id, data)
+
+        # Check if savings goal is completed and emit event
+        try:
+            curr_saved = self.repo.calculate_savings_goal_current(goal_id)
+            if curr_saved >= goal.target_amount and goal.status != SavingsGoalStatus.COMPLETED.value:
+                goal.status = SavingsGoalStatus.COMPLETED.value
+                self.db.commit()
+                from app.core.events import emit_event
+                emit_event(
+                    db=self.db,
+                    trigger_type="SAVINGS_GOAL_COMPLETED",
+                    user_id=user_id,
+                    event_context={
+                        "savings_goal_id": str(goal.id),
+                        "title": goal.title,
+                        "currency": goal.currency,
+                        "target_amount": float(goal.target_amount),
+                        "saved_amount": float(curr_saved),
+                    },
+                    dedup_key=f"savings_goal:{goal.id}:COMPLETED",
+                )
+        except Exception:
+            pass
+
         return SavingsGoalEntryResponse(
             id=entry.id,
             savings_goal_id=entry.savings_goal_id,

@@ -46,6 +46,14 @@ from app.models.finance import (
     FinancialSavingsGoalEntry,
     SavingsGoalStatus,
 )
+from app.models.integration import (
+    GoogleCalendarConnection,
+    GoogleCalendarEventMapping,
+    GoogleCalendarConflict,
+    AutomationRule,
+    AutomationExecution,
+    ProductivityRecommendation,
+)
 
 __all__ = [
     "ActivityAction",
@@ -91,4 +99,20 @@ __all__ = [
     "GoalMilestone",
     "PlanningObjective",
     "GoalActivity",
+    "FinancialAccount",
+    "FinancialCategory",
+    "FinancialTag",
+    "FinancialTransfer",
+    "FinancialTransaction",
+    "Budget",
+    "RecurringFinancialTransaction",
+    "RecurringOccurrenceRecord",
+    "FinancialSavingsGoal",
+    "FinancialSavingsGoalEntry",
+    "GoogleCalendarConnection",
+    "GoogleCalendarEventMapping",
+    "GoogleCalendarConflict",
+    "AutomationRule",
+    "AutomationExecution",
+    "ProductivityRecommendation",
 ]

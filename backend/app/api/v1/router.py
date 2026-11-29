@@ -8,6 +8,7 @@ from app.api.v1.endpoints.dashboard import router as dashboard_router
 from app.api.v1.endpoints.focus import router as focus_router
 from app.api.v1.endpoints.goals import router as goals_router
 from app.api.v1.endpoints.finance import router as finance_router
+from app.api.v1.endpoints.integration import router as integration_router
 from app.api.v1.endpoints.health import router as health_router
 from app.api.v1.endpoints.notes import router as notes_router
 from app.api.v1.endpoints.notification_preferences import router as notification_preferences_router
@@ -39,3 +40,4 @@ api_v1_router.include_router(notification_preferences_router)
 api_v1_router.include_router(focus_router)
 api_v1_router.include_router(goals_router)
 api_v1_router.include_router(finance_router)
+api_v1_router.include_router(integration_router)

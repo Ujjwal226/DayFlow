@@ -24,6 +24,9 @@ import { NotificationPreferencesPage } from '../pages/NotificationPreferencesPag
 import { FocusPage } from '../pages/FocusPage';
 import { GoalsPage } from '../pages/GoalsPage';
 import { FinancePage } from '../pages/finance/FinancePage';
+import { IntegrationSettingsPage } from '../pages/IntegrationSettingsPage';
+import { AutomationsPage } from '../pages/AutomationsPage';
+import { InsightsPage } from '../pages/InsightsPage';
 import { ProtectedRoute, PublicOnlyRoute } from './ProtectedRoute';
 
 export const AppRoutes: React.FC = () => {
@@ -204,6 +207,30 @@ export const AppRoutes: React.FC = () => {
         element={
           <ProtectedRoute>
             <FinancePage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/settings/integrations"
+        element={
+          <ProtectedRoute>
+            <IntegrationSettingsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/automations"
+        element={
+          <ProtectedRoute>
+            <AutomationsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/insights"
+        element={
+          <ProtectedRoute>
+            <InsightsPage />
           </ProtectedRoute>
         }
       />

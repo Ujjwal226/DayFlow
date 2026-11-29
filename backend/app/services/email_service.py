@@ -5,6 +5,7 @@ from abc import ABC, abstractmethod
 from typing import Optional
 
 from app.core.config import settings
+from app.services.email_templates import build_responsive_email_html
 
 logger = logging.getLogger("dayflow.email")
 
@@ -32,6 +33,22 @@ class EmailProvider(ABC):
         message_id: Optional[str] = None,
     ) -> None:
         """Send reminder notification email."""
+        pass
+
+    @abstractmethod
+    def send_notification_email(
+        self,
+        to_email: str,
+        display_name: str,
+        subject: str,
+        title: str,
+        body_text: str,
+        metadata_fields: Optional[dict] = None,
+        cta_text: Optional[str] = None,
+        cta_url: Optional[str] = None,
+        message_id: Optional[str] = None,
+    ) -> None:
+        """Send generic notification email (goals, finance, automations) with HTML & plaintext."""
         pass
 
 
@@ -125,8 +142,49 @@ class DevelopmentEmailProvider(EmailProvider):
         )
 
 
+    def send_notification_email(
+        self,
+        to_email: str,
+        display_name: str,
+        subject: str,
+        title: str,
+        body_text: str,
+        metadata_fields: Optional[dict] = None,
+        cta_text: Optional[str] = None,
+        cta_url: Optional[str] = None,
+        message_id: Optional[str] = None,
+    ) -> None:
+        logger.info(
+            "\n"
+            "======================= [DEV EMAIL SIMULATOR] =======================\n"
+            "TO: %s <%s>\n"
+            "FROM: %s <%s>\n"
+            "MESSAGE-ID: %s\n"
+            "SUBJECT: %s\n"
+            "TITLE: %s\n"
+            "BODY:\n"
+            "Hello %s,\n\n"
+            "%s\n\n"
+            "Metadata: %s\n"
+            "Action URL: %s\n"
+            "— The DayFlow Team\n"
+            "=====================================================================",
+            display_name,
+            to_email,
+            settings.EMAIL_FROM_NAME,
+            settings.EMAIL_FROM,
+            message_id or "(Generated)",
+            subject,
+            title,
+            display_name,
+            body_text,
+            metadata_fields or {},
+            cta_url or "(None)",
+        )
+
+
 class SMTPEmailProvider(EmailProvider):
-    """Production SMTP Email Provider supporting STARTTLS and SSL."""
+    """Production SMTP Email Provider supporting STARTTLS, SSL, and multipart/alternative MIME."""
 
     def __init__(self) -> None:
         self.host = settings.SMTP_HOST
@@ -143,14 +201,27 @@ class SMTPEmailProvider(EmailProvider):
         if not self.from_email:
             raise ValueError("EMAIL_FROM must be configured to use SMTPEmailProvider")
 
-    def _send_message(self, to_email: str, subject: str, body: str, message_id: Optional[str] = None) -> None:
+    def _send_message(
+        self,
+        to_email: str,
+        subject: str,
+        plain_body: str,
+        html_body: Optional[str] = None,
+        message_id: Optional[str] = None,
+    ) -> None:
         msg = email.message.EmailMessage()
         msg["Subject"] = subject
         msg["From"] = f"{self.from_name} <{self.from_email}>"
         msg["To"] = to_email
         if message_id:
             msg["Message-ID"] = message_id
-        msg.set_content(body)
+
+        # Plaintext content first
+        msg.set_content(plain_body)
+
+        # Multipart alternative for HTML rendering
+        if html_body:
+            msg.add_alternative(html_body, subtype="html")
 
         try:
             if self.use_ssl:
@@ -165,34 +236,65 @@ class SMTPEmailProvider(EmailProvider):
                     if self.username and self.password:
                         server.login(self.username, self.password)
                     server.send_message(msg)
+        except (smtplib.SMTPAuthenticationError, smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused) as perm_exc:
+            err_str = str(perm_exc)
+            if self.password and self.password in err_str:
+                err_str = err_str.replace(self.password, "******")
+            logger.error("Permanent SMTP error to %s: %s", to_email, err_str)
+            raise RuntimeError(f"PERMANENT_SMTP_ERROR: {err_str}") from perm_exc
         except Exception as exc:
-            # Sanitize error message to ensure password is never exposed in logs/outbox
             err_str = str(exc)
             if self.password and self.password in err_str:
                 err_str = err_str.replace(self.password, "******")
-            logger.error("SMTP transmission error to %s: %s", to_email, err_str)
-            raise RuntimeError(f"SMTP delivery failed: {err_str}") from exc
+            logger.error("Transient SMTP transmission error to %s: %s", to_email, err_str)
+            raise RuntimeError(f"TRANSIENT_SMTP_ERROR: {err_str}") from exc
 
     def send_verification_email(self, to_email: str, display_name: str, verification_url: str) -> None:
         subject = "Verify your DayFlow account"
-        body = (
+        plain_body = (
             f"Hello {display_name},\n\n"
             f"Welcome to DayFlow! Please verify your email by clicking the link below:\n"
             f"{verification_url}\n\n"
-            f"(This link expires in {settings.VERIFICATION_TOKEN_EXPIRE_HOURS} hours)\n"
+            f"(This link expires in {settings.VERIFICATION_TOKEN_EXPIRE_HOURS} hours)\n\n"
+            f"— The DayFlow Team"
         )
-        self._send_message(to_email, subject, body)
+        html_body = build_responsive_email_html(
+            title="Verify Your DayFlow Account",
+            preheader="Complete your registration on DayFlow",
+            greeting_name=display_name,
+            body_paragraphs=[
+                "Welcome to DayFlow! We are excited to have you on board.",
+                f"Please verify your email address to activate your account. This link will expire in {settings.VERIFICATION_TOKEN_EXPIRE_HOURS} hours.",
+            ],
+            cta_button_text="Verify Email Address",
+            cta_button_url=verification_url,
+            footer_note="If you did not sign up for a DayFlow account, you can safely ignore this email.",
+        )
+        self._send_message(to_email, subject, plain_body, html_body=html_body)
 
     def send_password_reset_email(self, to_email: str, display_name: str, reset_url: str) -> None:
         subject = "Reset your DayFlow password"
-        body = (
+        plain_body = (
             f"Hello {display_name},\n\n"
             f"A password reset request was received for your DayFlow account.\n"
             f"Click the link below to set a new password:\n"
             f"{reset_url}\n\n"
-            f"(This link expires in {settings.PASSWORD_RESET_TOKEN_EXPIRE_MINUTES} minutes. If you did not request this, ignore this email.)\n"
+            f"(This link expires in {settings.PASSWORD_RESET_TOKEN_EXPIRE_MINUTES} minutes. If you did not request this, ignore this email.)\n\n"
+            f"— The DayFlow Team"
         )
-        self._send_message(to_email, subject, body)
+        html_body = build_responsive_email_html(
+            title="Reset Your DayFlow Password",
+            preheader="Password reset request for DayFlow",
+            greeting_name=display_name,
+            body_paragraphs=[
+                "A password reset request was received for your DayFlow account.",
+                f"Click the button below to set a new password. This link will expire in {settings.PASSWORD_RESET_TOKEN_EXPIRE_MINUTES} minutes.",
+            ],
+            cta_button_text="Reset Password",
+            cta_button_url=reset_url,
+            footer_note="If you did not request a password reset, please secure your account immediately.",
+        )
+        self._send_message(to_email, subject, plain_body, html_body=html_body)
 
     def send_reminder_email(
         self,
@@ -205,7 +307,7 @@ class SMTPEmailProvider(EmailProvider):
         message_id: Optional[str] = None,
     ) -> None:
         subject = f"DayFlow Reminder: {title}"
-        body = (
+        plain_body = (
             f"Hello {display_name},\n\n"
             f"This is a reminder from DayFlow:\n\n"
             f"Title: {title}\n"
@@ -215,7 +317,57 @@ class SMTPEmailProvider(EmailProvider):
             f"Log in to DayFlow to view or manage your tasks and reminders.\n\n"
             f"— The DayFlow Team"
         )
-        self._send_message(to_email, subject, body, message_id=message_id)
+        meta = {
+            "Reminder Title": title,
+            "Scheduled At": scheduled_at_str or "Now",
+        }
+        if task_title:
+            meta["Linked Task"] = task_title
+        if description:
+            meta["Details"] = description
+
+        html_body = build_responsive_email_html(
+            title=f"Reminder: {title}",
+            preheader=f"DayFlow notification: {title}",
+            greeting_name=display_name,
+            body_paragraphs=[
+                "You have a scheduled reminder that is now due on DayFlow:",
+            ],
+            metadata_fields=meta,
+            cta_button_text="Open DayFlow",
+            cta_button_url="http://localhost:5173",
+        )
+        self._send_message(to_email, subject, plain_body, html_body=html_body, message_id=message_id)
+
+    def send_notification_email(
+        self,
+        to_email: str,
+        display_name: str,
+        subject: str,
+        title: str,
+        body_text: str,
+        metadata_fields: Optional[dict] = None,
+        cta_text: Optional[str] = None,
+        cta_url: Optional[str] = None,
+        message_id: Optional[str] = None,
+    ) -> None:
+        plain_body = (
+            f"Hello {display_name},\n\n"
+            f"{title}\n\n"
+            f"{body_text}\n\n"
+            f"— The DayFlow Team"
+        )
+        html_body = build_responsive_email_html(
+            title=title,
+            preheader=subject,
+            greeting_name=display_name,
+            body_paragraphs=[body_text],
+            metadata_fields=metadata_fields,
+            cta_button_text=cta_text or "Open DayFlow",
+            cta_button_url=cta_url or "http://localhost:5173",
+        )
+        self._send_message(to_email, subject, plain_body, html_body=html_body, message_id=message_id)
+
 
 
 def get_email_provider() -> EmailProvider:

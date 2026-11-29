@@ -106,6 +106,28 @@ class NotificationRepository:
 
         return list(self.db.scalars(query).all())
 
+    def recover_abandoned_email_deliveries(self, stale_threshold: datetime) -> int:
+        """Recovers email deliveries stuck in PROCESSING due to worker crashes."""
+        stmt = (
+            select(EmailDelivery)
+            .where(
+                and_(
+                    EmailDelivery.status == "PROCESSING",
+                    EmailDelivery.last_attempt_at <= stale_threshold,
+                )
+            )
+        )
+        abandoned = list(self.db.scalars(stmt).all())
+        now = datetime.now(timezone.utc)
+        for d in abandoned:
+            d.status = "PENDING"
+            d.next_retry_at = now
+            d.error_message = "Recovered from abandoned worker process"
+        if abandoned:
+            self.db.flush()
+        return len(abandoned)
+
+
     def update_email_delivery(self, delivery: EmailDelivery) -> EmailDelivery:
         self.db.flush()
         self.db.refresh(delivery)

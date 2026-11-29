@@ -155,6 +155,24 @@ export const DashboardPage: React.FC = () => {
                 <span>Finance</span>
               </Link>
               <Link
+                to="/automations"
+                className="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/60 text-xs font-medium transition flex items-center gap-1.5"
+              >
+                <span>Automations</span>
+              </Link>
+              <Link
+                to="/insights"
+                className="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/60 text-xs font-medium transition flex items-center gap-1.5"
+              >
+                <span>Insights</span>
+              </Link>
+              <Link
+                to="/settings/integrations"
+                className="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/60 text-xs font-medium transition flex items-center gap-1.5"
+              >
+                <span>Integrations</span>
+              </Link>
+              <Link
                 to="/tasks"
                 className="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/60 text-xs font-medium transition flex items-center gap-1.5"
               >

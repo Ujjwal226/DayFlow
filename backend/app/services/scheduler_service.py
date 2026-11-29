@@ -158,12 +158,20 @@ class ReminderSchedulerService:
 
         return processed_count
     def process_pending_emails(self, current_time: Optional[datetime] = None) -> int:
-        """Dispatches pending emails with exponential backoff, atomic locking, and error isolation."""
+        """Dispatches pending emails with exponential backoff, atomic locking, failure classification, and crash recovery."""
         if current_time is None:
             current_time = datetime.now(timezone.utc)
         elif current_time.tzinfo is None:
             current_time = current_time.replace(tzinfo=timezone.utc)
 
+        # 1. Recover abandoned PROCESSING deliveries older than 5 minutes
+        stale_threshold = current_time - timedelta(minutes=5)
+        recovered_count = self.notification_repo.recover_abandoned_email_deliveries(stale_threshold)
+        if recovered_count > 0:
+            self.db.commit()
+            logger.info("Recovered %d abandoned email deliveries", recovered_count)
+
+        # 2. Claim pending deliveries
         deliveries = self.notification_repo.get_pending_email_deliveries(current_time, lock=True)
         sent_count = 0
 
@@ -174,8 +182,11 @@ class ReminderSchedulerService:
             display_name = user.display_name if user else "DayFlow User"
             deterministic_message_id = f"<{delivery_id}@dayflow.app>"
 
+            delivery.status = "PROCESSING"
             delivery.attempts = attempts
             delivery.last_attempt_at = current_time
+            self.notification_repo.update_email_delivery(delivery)
+            self.db.commit()
 
             try:
                 self.email_provider.send_reminder_email(
@@ -201,17 +212,23 @@ class ReminderSchedulerService:
                     sanitized_error,
                 )
                 delivery.error_message = sanitized_error[:500]
-                if attempts >= MAX_EMAIL_ATTEMPTS:
+
+                # Classify error: permanent vs transient
+                is_permanent = "PERMANENT_SMTP_ERROR" in sanitized_error or attempts >= MAX_EMAIL_ATTEMPTS
+                if is_permanent:
                     delivery.status = "FAILED"
                     delivery.next_retry_at = None
                 else:
+                    delivery.status = "PENDING"
                     # Exponential backoff: base * 2^(attempts-1)
                     backoff = BACKOFF_BASE_SECONDS * (2 ** (attempts - 1))
                     delivery.next_retry_at = current_time + timedelta(seconds=backoff)
+
                 self.notification_repo.update_email_delivery(delivery)
                 self.db.commit()
 
         return sent_count
+
 
     def process_goal_notifications(self, current_time: Optional[datetime] = None) -> int:
         """
@@ -504,8 +521,195 @@ class ReminderSchedulerService:
 
                     self.db.commit()
                     processed_count += 1
+
+                    # Emit automation triggers BUDGET_THRESHOLD_REACHED and BUDGET_EXCEEDED
+                    try:
+                        from app.core.events import emit_event
+                        ctx = {
+                            "budget_id": str(budget.id),
+                            "budget_name": budget.name,
+                            "currency": budget.currency,
+                            "percentage": float(percentage_spent),
+                            "threshold": threshold_to_alert,
+                            "spent": float(spent),
+                            "limit": float(budget.amount),
+                        }
+                        emit_event(
+                            db=self.db,
+                            trigger_type="BUDGET_THRESHOLD_REACHED",
+                            user_id=user.id,
+                            event_context=ctx,
+                            dedup_key=f"budget:{budget.id}:THRESHOLD_{threshold_to_alert}:{budget.year}_{budget.month}",
+                        )
+                        if threshold_to_alert >= 100:
+                            emit_event(
+                                db=self.db,
+                                trigger_type="BUDGET_EXCEEDED",
+                                user_id=user.id,
+                                event_context=ctx,
+                                dedup_key=f"budget:{budget.id}:EXCEEDED:{budget.year}_{budget.month}",
+                            )
+                    except Exception:
+                        pass
             except Exception as e:
                 self.db.rollback()
                 logger.error("Error processing budget notification for budget %s: %s", budget.id, str(e))
 
         return processed_count
+
+    def process_scheduled_automations(self) -> int:
+        """Executes scheduled automations, time-based approaching/overdue monitors, and periodic intelligence recommendations."""
+        from app.services.integration_service import AutomationService, IntelligenceService
+        from app.models.user import User
+        from app.models.task import Task
+        from app.models.calendar_event import CalendarEvent
+        from app.models.goal import Goal
+        from app.models.focus import FocusSession
+
+        auto_service = AutomationService(self.db)
+        intel_service = IntelligenceService(self.db)
+        executed_total = 0
+        now_utc = datetime.now(timezone.utc)
+        today_date = now_utc.date()
+
+        users = self.db.query(User).filter(User.is_active == True).all()
+        for u in users:
+            try:
+                # 1. SCHEDULED / DAILY / WEEKLY / MONTHLY
+                now_str = now_utc.strftime("%Y-%m-%d-%H")
+                executed_total += auto_service.trigger_event(
+                    trigger_type="SCHEDULED",
+                    event_context={"user_id": str(u.id), "time": now_str},
+                    user_id=u.id,
+                    dedup_key=f"sched:{u.id}:{now_str}",
+                )
+
+                # Daily schedule (once per day)
+                executed_total += auto_service.trigger_event(
+                    trigger_type="DAILY_SCHEDULE",
+                    event_context={"user_id": str(u.id), "date": str(today_date)},
+                    user_id=u.id,
+                    dedup_key=f"daily_sched:{u.id}:{today_date}",
+                )
+
+                # Weekly schedule (Mondays)
+                if today_date.weekday() == 0:
+                    executed_total += auto_service.trigger_event(
+                        trigger_type="WEEKLY_SCHEDULE",
+                        event_context={"user_id": str(u.id), "date": str(today_date)},
+                        user_id=u.id,
+                        dedup_key=f"weekly_sched:{u.id}:{today_date}",
+                    )
+
+                # Monthly schedule (1st of month)
+                if today_date.day == 1:
+                    executed_total += auto_service.trigger_event(
+                        trigger_type="MONTHLY_SCHEDULE",
+                        event_context={"user_id": str(u.id), "date": str(today_date)},
+                        user_id=u.id,
+                        dedup_key=f"monthly_sched:{u.id}:{today_date.strftime('%Y-%m')}",
+                    )
+
+                # 2. TASK_OVERDUE and TASK_DUE_SOON
+                pending_tasks = self.db.query(Task).filter(
+                    Task.user_id == u.id,
+                    Task.status.notin_(["COMPLETED", "CANCELLED"]),
+                    Task.due_date.isnot(None),
+                ).all()
+
+                for t in pending_tasks:
+                    due_d = t.due_date.date() if isinstance(t.due_date, datetime) else t.due_date
+                    if due_d < today_date:
+                        executed_total += auto_service.trigger_event(
+                            trigger_type="TASK_OVERDUE",
+                            event_context={"task_id": str(t.id), "title": t.title, "priority": str(t.priority)},
+                            user_id=u.id,
+                            dedup_key=f"task:{t.id}:OVERDUE:{today_date}",
+                        )
+                    elif due_d == today_date or due_d == today_date + timedelta(days=1):
+                        executed_total += auto_service.trigger_event(
+                            trigger_type="TASK_DUE_SOON",
+                            event_context={"task_id": str(t.id), "title": t.title, "priority": str(t.priority)},
+                            user_id=u.id,
+                            dedup_key=f"task:{t.id}:DUE_SOON:{today_date}",
+                        )
+
+                # 3. CALENDAR_EVENT_APPROACHING (within 2 hours)
+                approaching_events = self.db.query(CalendarEvent).filter(
+                    CalendarEvent.user_id == u.id,
+                    CalendarEvent.start_at.isnot(None),
+                    CalendarEvent.start_at >= now_utc,
+                    CalendarEvent.start_at <= now_utc + timedelta(hours=2),
+                ).all()
+                for cev in approaching_events:
+                    executed_total += auto_service.trigger_event(
+                        trigger_type="CALENDAR_EVENT_APPROACHING",
+                        event_context={"event_id": str(cev.id), "title": cev.title, "start_at": cev.start_at.isoformat()},
+                        user_id=u.id,
+                        dedup_key=f"cal_event:{cev.id}:APPROACHING:{cev.start_at.isoformat()}",
+                    )
+
+                # 4. GOAL_DEADLINE_APPROACHING & GOAL_AT_RISK
+                active_goals = self.db.query(Goal).filter(
+                    Goal.user_id == u.id,
+                    Goal.status.notin_(["COMPLETED", "CANCELLED"]),
+                ).all()
+                for g in active_goals:
+                    if g.target_date and g.target_date <= today_date + timedelta(days=3) and g.target_date >= today_date:
+                        executed_total += auto_service.trigger_event(
+                            trigger_type="GOAL_DEADLINE_APPROACHING",
+                            event_context={"goal_id": str(g.id), "title": g.title, "target_date": g.target_date.isoformat()},
+                            user_id=u.id,
+                            dedup_key=f"goal:{g.id}:DEADLINE_APPROACHING:{today_date}",
+                        )
+                    prog = float(g.progress_percentage or 0)
+                    if g.target_date and g.target_date < today_date and prog < 100.0:
+                        executed_total += auto_service.trigger_event(
+                            trigger_type="GOAL_AT_RISK",
+                            event_context={"goal_id": str(g.id), "title": g.title, "progress_percentage": prog},
+                            user_id=u.id,
+                            dedup_key=f"goal:{g.id}:AT_RISK:{today_date}",
+                        )
+
+                # 5. DAILY_FOCUS_TARGET_REACHED (e.g. >= 120 mins focus today)
+                today_focus_sessions = self.db.query(FocusSession).filter(
+                    FocusSession.user_id == u.id,
+                    FocusSession.status == "COMPLETED",
+                    FocusSession.completed_at >= datetime(today_date.year, today_date.month, today_date.day, 0, 0, 0, tzinfo=timezone.utc),
+                ).all()
+                today_focus_mins = sum((s.actual_duration_seconds or 0) for s in today_focus_sessions) // 60
+                if today_focus_mins >= 120:
+                    executed_total += auto_service.trigger_event(
+                        trigger_type="DAILY_FOCUS_TARGET_REACHED",
+                        event_context={"user_id": str(u.id), "focus_minutes": today_focus_mins},
+                        user_id=u.id,
+                        dedup_key=f"focus_target:{u.id}:{today_date}",
+                    )
+
+                # Periodically refresh recommendations
+                intel_service.get_dashboard_insights(u.id)
+            except Exception as e:
+                logger.error("Error processing background automations for user %s: %s", u.id, str(e))
+
+        return executed_total
+
+
+    def sync_all_google_calendars(self) -> int:
+        """Synchronizes all active Google Calendar connections."""
+        from app.services.integration_service import GoogleCalendarService
+        from app.repositories.integration_repository import IntegrationRepository
+
+        repo = IntegrationRepository(self.db)
+        gcal_service = GoogleCalendarService(self.db)
+        active_conns = repo.get_all_active_google_connections()
+        synced_count = 0
+
+        for conn in active_conns:
+            try:
+                res = gcal_service.sync_calendar(conn.user_id)
+                if res.status == "SUCCESS":
+                    synced_count += 1
+            except Exception as e:
+                logger.error("Google Calendar background sync error for user %s: %s", conn.user_id, str(e))
+
+        return synced_count

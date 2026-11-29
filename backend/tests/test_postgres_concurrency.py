@@ -1,0 +1,232 @@
+"""Dedicated PostgreSQL 18 Concurrency Verification Suite for Stage 5.
+
+Guarantees:
+- Connects EXCLUSIVELY to PostgreSQL 18 `dayflow_concurrency_test`.
+- Refuses to run if connected to SQLite, development database, or any other database.
+- Tests multi-session atomic conditional UPDATE for Google Calendar sync locking.
+- Tests multi-session FOR UPDATE SKIP LOCKED for email outbox processing.
+- Uses separate database transactions/sessions.
+"""
+
+import os
+import uuid
+import threading
+from datetime import datetime, timezone, timedelta
+import pytest
+from sqlalchemy import create_engine, text, select
+from sqlalchemy.orm import sessionmaker
+
+from app.core.config import settings
+from app.core.encryption import encrypt_secret
+from app.core.security import hash_password
+from app.models.user import User
+from app.models.integration import GoogleCalendarConnection
+from app.models.reminder import EmailDelivery
+from app.services.integration_service import GoogleCalendarService
+from app.repositories.notification_repository import NotificationRepository
+
+
+def get_pg_concurrency_test_url() -> str:
+    # Build URL strictly targeted to dayflow_concurrency_test
+    # Uses user/pass/host/port from existing settings but forces datname=dayflow_concurrency_test
+    base_url = settings.DATABASE_URL
+    prefix = base_url.rsplit("/", 1)[0]
+    return f"{prefix}/dayflow_concurrency_test"
+
+
+@pytest.fixture(scope="module")
+def pg_engine():
+    test_url = get_pg_concurrency_test_url()
+    engine = create_engine(test_url, pool_pre_ping=True)
+
+    # 1. Safety verification
+    with engine.connect() as conn:
+        server_version = conn.execute(text("SELECT version();")).scalar()
+        db_name = conn.execute(text("SELECT current_database();")).scalar()
+
+    assert "PostgreSQL 18" in server_version, f"Expected PostgreSQL 18, got: {server_version}"
+    assert db_name == "dayflow_concurrency_test", f"Safety violation: Connected to {db_name} instead of dayflow_concurrency_test"
+
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def pg_session_factory(pg_engine):
+    return sessionmaker(bind=pg_engine, autoflush=False, autocommit=False)
+
+
+def test_postgres_18_google_calendar_concurrency(pg_engine, pg_session_factory):
+    """Verifies atomic conditional update and rejection of competing worker on PostgreSQL 18 across independent sessions."""
+    Session1 = pg_session_factory()
+    Session2 = pg_session_factory()
+
+    try:
+        # Create test user
+        user_id = uuid.uuid4()
+        user = User(
+            id=user_id,
+            email=f"pg_conc_user_{uuid.uuid4().hex[:8]}@example.com",
+            display_name="PG Concurrency User",
+            hashed_password=hash_password("Pass123!"),
+            is_active=True,
+        )
+        Session1.add(user)
+
+        conn_id = uuid.uuid4()
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        conn = GoogleCalendarConnection(
+            id=conn_id,
+            user_id=user_id,
+            google_email="pg_user@gmail.com",
+            encrypted_access_token=encrypt_secret("mock_pg_access"),
+            encrypted_refresh_token=encrypt_secret("mock_pg_refresh"),
+            selected_calendar_id="primary",
+            sync_enabled=True,
+            last_sync_status="IDLE",
+            updated_at=now,
+        )
+        Session1.add(conn)
+        Session1.commit()
+
+        service1 = GoogleCalendarService(Session1)
+        service2 = GoogleCalendarService(Session2)
+
+        # -------------------------------------------------------------
+        # Scenario A: Worker 1 acquires lock
+        # -------------------------------------------------------------
+        # Inspect raw SQL behavior
+        res1 = service1.sync_calendar(user_id)
+        assert res1.status == "SUCCESS", f"Worker 1 failed to acquire lock: {res1.errors}"
+
+        # Verify database record updated in PostgreSQL
+        with pg_engine.connect() as test_conn:
+            status, updated_at = test_conn.execute(
+                text("SELECT last_sync_status, updated_at FROM google_calendar_connections WHERE id = :id"),
+                {"id": conn_id},
+            ).fetchone()
+            assert status == "SUCCESS"
+
+        # -------------------------------------------------------------
+        # Scenario B: Worker 1 actively holds lock, Worker 2 competing
+        # -------------------------------------------------------------
+        # Place connection in active SYNCING state by Worker 1 in Session 1
+        with pg_engine.connect() as test_conn:
+            test_conn.execute(
+                text("UPDATE google_calendar_connections SET last_sync_status = 'SYNCING', updated_at = NOW() WHERE id = :id"),
+                {"id": conn_id},
+            )
+            test_conn.commit()
+
+        # Worker 2 attempts sync in independent Session 2
+        res2 = service2.sync_calendar(user_id)
+        assert res2.status == "LOCKED", f"Worker 2 should have been rejected as LOCKED, got {res2.status}"
+        assert any("Synchronization already in progress by another worker" in err for err in res2.errors)
+
+        # -------------------------------------------------------------
+        # Scenario C: Stale lock recovery on PostgreSQL 18
+        # -------------------------------------------------------------
+        # Set updated_at to 6 minutes ago (older than 5 minute threshold)
+        with pg_engine.connect() as test_conn:
+            test_conn.execute(
+                text("UPDATE google_calendar_connections SET last_sync_status = 'SYNCING', updated_at = NOW() - INTERVAL '6 minutes' WHERE id = :id"),
+                {"id": conn_id},
+            )
+            test_conn.commit()
+
+        # Worker 2 attempts sync in Session 2: Should reclaim stale lock atomically and succeed
+        res3 = service2.sync_calendar(user_id)
+        assert res3.status == "SUCCESS", f"Stale lock recovery failed: {res3.errors}"
+
+        with pg_engine.connect() as test_conn:
+            final_status = test_conn.execute(
+                text("SELECT last_sync_status FROM google_calendar_connections WHERE id = :id"),
+                {"id": conn_id},
+            ).scalar()
+            assert final_status == "SUCCESS"
+
+    finally:
+        Session1.close()
+        Session2.close()
+
+
+def test_postgres_18_email_outbox_skip_locked(pg_engine, pg_session_factory):
+    """Verifies that PostgreSQL 18 FOR UPDATE SKIP LOCKED prevents two workers from claiming the same email delivery."""
+    SessionSetup = pg_session_factory()
+    SessionWorker1 = pg_session_factory()
+    SessionWorker2 = pg_session_factory()
+
+    try:
+        user_id = uuid.uuid4()
+        user = User(
+            id=user_id,
+            email=f"pg_email_user_{uuid.uuid4().hex[:8]}@example.com",
+            display_name="PG Email User",
+            hashed_password=hash_password("Pass123!"),
+            is_active=True,
+        )
+        SessionSetup.add(user)
+
+        # Insert 4 pending deliveries
+        now = datetime.now(timezone.utc)
+        delivery_ids = []
+        for i in range(4):
+            d_id = uuid.uuid4()
+            delivery = EmailDelivery(
+                id=d_id,
+                user_id=user_id,
+                recipient_email=f"recipient_{i}@example.com",
+                subject=f"Concurrent Test {i}",
+                body=f"Body {i}",
+                status="PENDING",
+                attempts=0,
+                next_retry_at=now - timedelta(minutes=1),
+            )
+            SessionSetup.add(delivery)
+            delivery_ids.append(d_id)
+
+        SessionSetup.commit()
+
+        # Worker 1 repository on SessionWorker1
+        repo1 = NotificationRepository(SessionWorker1)
+        # Worker 2 repository on SessionWorker2
+        repo2 = NotificationRepository(SessionWorker2)
+
+        # Worker 1 claims up to 2 items WITH row lock inside its transaction
+        w1_claimed = repo1.get_pending_email_deliveries(current_time=now, limit=2, lock=True)
+        assert len(w1_claimed) == 2
+        w1_ids = {d.id for d in w1_claimed}
+
+        # Concurrently, while Worker 1 transaction has NOT committed, Worker 2 attempts to claim
+        # Because lock=True uses `with_for_update(skip_locked=True)`, Worker 2 MUST skip Worker 1's locked rows
+        w2_claimed = repo2.get_pending_email_deliveries(current_time=now, limit=2, lock=True)
+        assert len(w2_claimed) == 2
+        w2_ids = {d.id for d in w2_claimed}
+
+        # Guarantee zero collision / disjoint claimed sets
+        intersection = w1_ids.intersection(w2_ids)
+        assert len(intersection) == 0, f"Collision detected between workers! Overlapping IDs: {intersection}"
+
+        # Complete Worker 1 processing and commit
+        for d in w1_claimed:
+            d.status = "PROCESSING"
+        SessionWorker1.commit()
+
+        # Complete Worker 2 processing and commit
+        for d in w2_claimed:
+            d.status = "PROCESSING"
+        SessionWorker2.commit()
+
+        # Verify all 4 rows in PostgreSQL are now PROCESSING with exactly 2 claimed per worker
+        with pg_engine.connect() as test_conn:
+            rows = test_conn.execute(
+                text("SELECT id, status FROM email_deliveries WHERE user_id = :uid"),
+                {"uid": user_id},
+            ).fetchall()
+            assert len(rows) == 4
+            assert all(r[1] == "PROCESSING" for r in rows)
+
+    finally:
+        SessionSetup.close()
+        SessionWorker1.close()
+        SessionWorker2.close()

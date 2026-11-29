@@ -179,6 +179,8 @@ class AnalyticsService:
         # Group episodes by day in user timezone
         episodes_by_day = defaultdict(lambda: {"gross": 0, "reopened": 0, "tasks": set()})
         for dt_utc, entity_id, action in current_episodes:
+            if dt_utc.tzinfo is None:
+                dt_utc = dt_utc.replace(tzinfo=timezone.utc)
             local_d = dt_utc.astimezone(tz).date()
             if action == "COMPLETED":
                 episodes_by_day[local_d]["gross"] += 1
@@ -188,6 +190,8 @@ class AnalyticsService:
 
         created_by_day = defaultdict(int)
         for dt_utc, _ in current_created:
+            if dt_utc.tzinfo is None:
+                dt_utc = dt_utc.replace(tzinfo=timezone.utc)
             local_d = dt_utc.astimezone(tz).date()
             created_by_day[local_d] += 1
 
@@ -378,6 +382,8 @@ class AnalyticsService:
 
         for dt_utc, _, action in all_episodes:
             if action == "COMPLETED":
+                if dt_utc.tzinfo is None:
+                    dt_utc = dt_utc.replace(tzinfo=timezone.utc)
                 d_local = dt_utc.astimezone(tz).date()
                 all_completed_days.add(d_local)
                 day_completion_counts[d_local] += 1

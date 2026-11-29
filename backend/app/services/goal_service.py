@@ -321,6 +321,27 @@ class GoalService:
             self.repo.log_activity(goal_id=goal.id, user_id=user_id, action="UPDATED", description=ch)
 
         self.db.commit()
+
+        # Emit automation trigger GOAL_COMPLETED
+        if goal.status == GoalStatus.COMPLETED.value:
+            try:
+                from app.core.events import emit_event
+                emit_event(
+                    db=self.db,
+                    trigger_type="GOAL_COMPLETED",
+                    user_id=user_id,
+                    event_context={
+                        "goal_id": str(goal.id),
+                        "title": goal.title,
+                        "category": goal.category,
+                        "priority": goal.priority,
+                        "progress_percentage": float(goal.progress_percentage),
+                    },
+                    dedup_key=f"goal:{goal.id}:COMPLETED",
+                )
+            except Exception:
+                pass
+
         refreshed = self.repo.get_goal_by_id(goal.id, user_id)
         return self._serialize_goal(refreshed)
 
@@ -431,6 +452,25 @@ class GoalService:
 
         self.repo.update_milestone(milestone)
         self.db.commit()
+
+        if data.is_completed:
+            try:
+                from app.core.events import emit_event
+                emit_event(
+                    db=self.db,
+                    trigger_type="MILESTONE_COMPLETED",
+                    user_id=user_id,
+                    event_context={
+                        "milestone_id": str(milestone.id),
+                        "goal_id": str(milestone.goal_id),
+                        "title": milestone.title,
+                        "goal_title": goal.title if goal else "",
+                    },
+                    dedup_key=f"milestone:{milestone.id}:COMPLETED",
+                )
+            except Exception:
+                pass
+
         return MilestoneResponse.model_validate(milestone)
 
     def delete_milestone(self, milestone_id: uuid.UUID, user_id: uuid.UUID) -> None:
