@@ -1,5 +1,5 @@
 import logging
-from typing import List, Union
+from typing import List, Optional, Union
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -59,13 +59,56 @@ class Settings(BaseSettings):
     AUTH_EMAIL_COOLDOWN_PER_EMAIL_MINUTES: int = 2
     RATE_LIMIT_SALT: str = "dayflow-rate-limit-salt-change-me"
 
-    # Integration & Security Encryption Settings (Fernet / AES-256)
+    # Integration & Security Encryption Settings (Fernet: AES-128-CBC + HMAC-SHA256)
     INTEGRATION_ENCRYPTION_KEY: str = "tVv5F3m9J_X8Pq0kL4r2W7yA1c6E9b8D3f5G7h2J4k8="
 
     # Google Calendar OAuth 2.0 Settings
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_CLIENT_SECRET: str = ""
     GOOGLE_REDIRECT_URI: str = "http://localhost:5173/settings/integrations"
+
+    # API Documentation Exposure
+    ENABLE_DOCS: Optional[bool] = None  # None: auto (enabled in non-prod, disabled in prod); True/False: explicit override
+
+    # HTTP Security Headers Settings
+    ENABLE_SECURITY_HEADERS: bool = True
+    ENABLE_HSTS: bool = False  # Enabled in production deployments with verified HTTPS
+    HSTS_MAX_AGE_SECONDS: int = 31536000  # 1 year
+    HSTS_INCLUDE_SUBDOMAINS: bool = False
+    HSTS_PRELOAD: bool = False
+    CONTENT_SECURITY_POLICY: Optional[str] = None  # None: auto (env-specific defaults); str: explicit override
+
+    def get_content_security_policy(self) -> str:
+        """
+        Derive environment-appropriate Content Security Policy.
+        
+        - If CONTENT_SECURITY_POLICY is explicitly configured, use it directly.
+        - In development: connect-src permits local Vite and Uvicorn origins.
+        - In production: connect-src restricts to 'self' and configured FRONTEND_URL without localhost noise.
+        """
+        if self.CONTENT_SECURITY_POLICY:
+            return self.CONTENT_SECURITY_POLICY
+
+        if self.APP_ENV == "production":
+            connect_origins = ["'self'"]
+            if self.FRONTEND_URL and not self.FRONTEND_URL.startswith(("http://localhost", "http://127.0.0.1")):
+                connect_origins.append(self.FRONTEND_URL)
+            connect_src = " ".join(connect_origins)
+        else:
+            connect_src = "'self' http://localhost:5173 http://127.0.0.1:5173 http://localhost:8000 http://127.0.0.1:8000"
+
+        return (
+            "default-src 'self'; "
+            "script-src 'self'; "
+            "style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data: blob:; "
+            "font-src 'self' data:; "
+            f"connect-src {connect_src}; "
+            "object-src 'none'; "
+            "base-uri 'self'; "
+            "frame-ancestors 'none'; "
+            "form-action 'self';"
+        )
 
     # Trusted Proxies (IPs or CIDRs whose X-Forwarded-For headers are trusted)
     TRUSTED_PROXIES: Union[List[str], str] = []

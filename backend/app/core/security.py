@@ -1,8 +1,9 @@
 import hashlib
+import ipaddress
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Union
 
 import jwt
 from pwdlib import PasswordHash
@@ -85,4 +86,42 @@ def generate_secure_token(nbytes: int = 48) -> str:
 def hash_token(token: str) -> str:
     """Compute SHA-256 hash of a token string for safe storage in PostgreSQL."""
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def is_ip_in_trusted_proxies(client_ip_str: Optional[str]) -> bool:
+    """
+    Check if the direct peer IP belongs to configured trusted proxies.
+    
+    Safe against None, empty strings, invalid IP formats, and CIDR ranges.
+    """
+    if not client_ip_str or not settings.TRUSTED_PROXIES:
+        return False
+
+    client_ip_clean = client_ip_str.strip()
+    if not client_ip_clean:
+        return False
+
+    trusted_list = settings.TRUSTED_PROXIES
+    if isinstance(trusted_list, str):
+        trusted_list = [trusted_list]
+
+    for item in trusted_list:
+        item = item.strip()
+        if not item:
+            continue
+        if item.lower() == client_ip_clean.lower():
+            return True
+        try:
+            ip = ipaddress.ip_address(client_ip_clean)
+            if "/" in item:
+                if ip in ipaddress.ip_network(item, strict=False):
+                    return True
+            else:
+                if ip == ipaddress.ip_address(item):
+                    return True
+        except ValueError:
+            continue
+
+    return False
+
 

@@ -7,7 +7,7 @@ class RootResponse(BaseModel):
     app_name: str
     version: str
     status: str
-    documentation: str
+    documentation: Optional[str] = None
 
 
 class HealthStatus(BaseModel):

@@ -8,7 +8,7 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.security import decode_access_token
+from app.core.security import decode_access_token, is_ip_in_trusted_proxies
 from app.db.session import get_db
 from app.models.user import User
 from app.repositories.user_repository import UserRepository
@@ -109,32 +109,8 @@ def validate_csrf_origin(
         )
 
 
-def _is_ip_in_trusted_proxies(client_ip_str: str) -> bool:
-    """Check if the direct peer IP belongs to configured trusted proxies."""
-    if not settings.TRUSTED_PROXIES:
-        return False
-
-    trusted_list = settings.TRUSTED_PROXIES
-    if isinstance(trusted_list, str):
-        trusted_list = [trusted_list]
-
-    for item in trusted_list:
-        item = item.strip()
-        if not item:
-            continue
-        if item.lower() == client_ip_str.lower():
-            return True
-        try:
-            ip = ipaddress.ip_address(client_ip_str)
-            if "/" in item:
-                if ip in ipaddress.ip_network(item, strict=False):
-                    return True
-            else:
-                if ip == ipaddress.ip_address(item):
-                    return True
-        except ValueError:
-            continue
-    return False
+# Backward compatibility alias
+_is_ip_in_trusted_proxies = is_ip_in_trusted_proxies
 
 
 def get_client_ip(request: Request) -> str:

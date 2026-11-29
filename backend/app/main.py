@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.v1.router import api_v1_router
 from app.core.config import settings, setup_logging
+from app.core.middleware import SecurityHeadersMiddleware
 from app.schemas.health import RootResponse
 
 # Initialize logging
@@ -23,17 +24,31 @@ async def lifespan(app: FastAPI):
 
 
 def create_application() -> FastAPI:
+    # Determine whether Swagger, ReDoc, and OpenAPI schema should be exposed
+    if settings.ENABLE_DOCS is not None:
+        docs_enabled = settings.ENABLE_DOCS
+    else:
+        # Auto: enabled in development/testing, disabled by default in production
+        docs_enabled = settings.APP_ENV != "production"
+
+    docs_url = "/docs" if docs_enabled else None
+    redoc_url = "/redoc" if docs_enabled else None
+    openapi_url = "/openapi.json" if docs_enabled else None
+
     app = FastAPI(
         title=settings.APP_NAME,
         version=settings.APP_VERSION,
         debug=settings.DEBUG,
-        docs_url="/docs",
-        redoc_url="/redoc",
-        openapi_url="/openapi.json",
+        docs_url=docs_url,
+        redoc_url=redoc_url,
+        openapi_url=openapi_url,
         lifespan=lifespan,
     )
 
-    # Configure CORS middleware
+    # 1. Add Security Headers Middleware
+    app.add_middleware(SecurityHeadersMiddleware)
+
+    # 2. Configure CORS middleware
     origins = settings.BACKEND_CORS_ORIGINS
     if isinstance(origins, str):
         origins = [origins]
@@ -72,7 +87,7 @@ def create_application() -> FastAPI:
             app_name=settings.APP_NAME,
             version=settings.APP_VERSION,
             status="online",
-            documentation="/docs",
+            documentation="/docs" if docs_enabled else None,
         )
 
     # Include API Routers

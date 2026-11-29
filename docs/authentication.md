@@ -206,3 +206,54 @@ To protect outbound transactional email systems against abuse and deny denial-of
 1. **Salt Rotation Impact**: The `RATE_LIMIT_SALT` is combined with client identifiers prior to SHA-256 hashing. **Rotating or changing the salt resets the effective rate-limit identity space**, clearing existing throttles as hashes will change.
 2. **Reverse Proxy & Client IP Trust**: DayFlow refuses to trust arbitrary `X-Forwarded-For` or `X-Real-IP` headers by default. Only connections arriving directly from an IP listed in `TRUSTED_PROXIES` will have their forwarded client headers evaluated; untrusted requests use the direct peer IP (`request.client.host`), preventing header spoofing attacks from bypassing limits.
 3. **Zero Secret Leakage**: `RATE_LIMIT_SALT` is strictly kept in backend environment variables and is never exposed through API responses or logged in application traces. In production, startup fails if `RATE_LIMIT_SALT` is empty, matches development defaults, or is shorter than 16 characters.
+
+---
+
+## 7. HTTP Security Headers & Production Hardening (Stage 6A.1)
+
+DayFlow implements a dedicated `SecurityHeadersMiddleware` enforcing modern defense-in-depth HTTP response headers across all endpoints.
+
+### A. Implemented Headers & Trusted-Proxy Rules
+1. **`X-Content-Type-Options: nosniff`**: Prevents browser MIME-type sniffing and executable payload confusion.
+2. **`X-Frame-Options: DENY`**: Legacy defense against UI redressing / clickjacking.
+3. **`Referrer-Policy: strict-origin-when-cross-origin`**: Protects privacy by stripping path and query parameters on cross-origin requests while preserving origins on HTTPS requests.
+4. **`Content-Security-Policy`**: Restricts resource execution with environment-specific defaults:
+   - **Development**: Permits `'self'`, local Vite dev server (`http://localhost:5173`, `http://127.0.0.1:5173`), and local backend API origins in `connect-src`.
+   - **Production**: Restricts `connect-src` to `'self'` and explicitly configured production origins (e.g. `FRONTEND_URL`), eliminating all local development host noise.
+   - *Directives*:
+     ```text
+     default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src <connect_src>; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self';
+     ```
+   - *Note on Styles*: `style-src 'unsafe-inline'` is currently permitted to accommodate dynamic Tailwind CSS inline styling and React transition animations.
+   - *Note on Framing*: `frame-ancestors 'none'` provides modern, definitive clickjacking defense superseding `X-Frame-Options`.
+5. **`Strict-Transport-Security` (HSTS) with Trusted-Proxy Validation**:
+   - Disabled during local HTTP development (`ENABLE_HSTS = False`).
+   - Injected only when `ENABLE_HSTS = True` AND the request is genuinely HTTPS.
+   - **Trusted Proxy Rule**: If the request arrives over HTTP with `X-Forwarded-Proto: https`, the middleware validates that `request.client.host` is explicitly present in `settings.TRUSTED_PROXIES`. Untrusted external clients sending forged `X-Forwarded-Proto` headers are rejected and do not trigger HSTS emission.
+   - Default header: `max-age=31536000` (1 year). Subdomains and preloading can be enabled via `HSTS_INCLUDE_SUBDOMAINS` and `HSTS_PRELOAD`.
+
+### B. Frontend Document CSP Scope & Hosting Responsibilities
+- **Backend API Scope**: `SecurityHeadersMiddleware` attaches CSP headers exclusively to HTTP responses served by the FastAPI backend (`/api/v1/*`, `/docs`, etc.). This protects API endpoints against malicious framing, data exfiltration, and Swagger UI code injection.
+- **Frontend SPA Hosting Responsibility**: The React frontend is a static Single-Page Application (built via Vite into `frontend/dist/`). In standard production deployments, `index.html` and static assets are served directly by a static web server (such as Nginx, Caddy, or a CDN/edge layer), completely bypassing FastAPI.
+- **Production Architecture Requirement**: The production web server (or CDN) hosting `frontend/dist/` must independently configure an appropriate CSP response header for the `index.html` document. While a `<meta http-equiv="Content-Security-Policy">` tag in `index.html` can provide partial client-side enforcement, true frame restriction (`frame-ancestors`) cannot be enforced via meta tags and strictly requires an HTTP response header from the serving host.
+
+### C. Environment-Aware API Documentation
+- **Development (`APP_ENV=development`)**:
+  - `/docs` (Swagger UI), `/redoc` (ReDoc), and `/openapi.json` are exposed.
+  - The API root endpoint `/` advertises `documentation: "/docs"`.
+- **Production (`APP_ENV=production`)**:
+  - Public documentation is disabled by default (`ENABLE_DOCS = None` evaluates to `False`). `/docs`, `/redoc`, and `/openapi.json` return 404.
+  - The API root endpoint `/` returns `documentation: null`.
+  - Can be explicitly overridden via `ENABLE_DOCS=True` in `.env` if authorized.
+
+### C. Rate Limiting Inventory & Storage Evaluation
+| Endpoint / Action | Scope | Limit | Window | Storage Backend | Multi-Worker Safe | Notes |
+|---|---|---|---|---|---|---|
+| `POST /api/v1/auth/forgot-password` | Client IP | 3 req | 15 min | PostgreSQL (`rate_limit_records`) | Yes | Uses `SELECT ... FOR UPDATE` and salted SHA-256 identifier hashing |
+| `POST /api/v1/auth/forgot-password` | Email | 1 req | 2 min | PostgreSQL (`rate_limit_records`) | Yes | Silent cooldown; preserves generic 200 response |
+| `POST /api/v1/auth/resend-verification` | Client IP | 3 req | 15 min | PostgreSQL (`rate_limit_records`) | Yes | Evaluated using trusted proxy resolution |
+| `POST /api/v1/auth/resend-verification` | Email | 1 req | 2 min | PostgreSQL (`rate_limit_records`) | Yes | Silent cooldown; prevents outbound email flooding |
+| `POST /api/v1/auth/login` | Account / IP | N/A (Stage 6A.2 target) | N/A | N/A | N/A | High-priority target for shared PostgreSQL brute-force throttling |
+
+### D. Token Encryption Clarification
+DayFlow utilizes the Python `cryptography.fernet` library for storing external OAuth credentials (such as Google Calendar access and refresh tokens). **Fernet specification strictly employs AES-128-CBC with PKCS7 padding and HMAC-SHA256 authenticated encryption**, using a 256-bit derived key (128 bits for AES encryption and 128 bits for HMAC authentication). References in earlier notes mentioning "AES-256 Fernet" are corrected accordingly.
