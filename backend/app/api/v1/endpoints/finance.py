@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status, Response
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.api.dependencies import get_current_user
+from app.api.dependencies import get_current_user, rate_limit_expensive
 from app.models.user import User
 from app.services.finance_service import FinanceService
 from app.schemas.finance import (
@@ -492,7 +492,11 @@ def get_dashboard_overview(
     return service.get_dashboard_overview(current_user.id)
 
 
-@router.get("/analytics", response_model=FinancialAnalyticsResponse)
+@router.get(
+    "/analytics",
+    response_model=FinancialAnalyticsResponse,
+    dependencies=[Depends(rate_limit_expensive(action="finance_analytics"))],
+)
 def get_financial_analytics(
     currency: str = Query("USD"),
     start_date: Optional[date] = Query(None),
@@ -505,7 +509,10 @@ def get_financial_analytics(
 
 
 # ------------------ CSV EXPORT ------------------
-@router.get("/export/csv")
+@router.get(
+    "/export/csv",
+    dependencies=[Depends(rate_limit_expensive(action="finance_export_csv"))],
+)
 def export_transactions_csv(
     account_id: Optional[uuid.UUID] = Query(None),
     category_id: Optional[uuid.UUID] = Query(None),

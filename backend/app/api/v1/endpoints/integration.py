@@ -3,7 +3,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_current_user
+from app.api.dependencies import get_current_user, rate_limit_expensive
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.integration import (
@@ -94,7 +94,11 @@ def select_google_calendar(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
-@router.post("/google/sync", response_model=GoogleCalendarSyncResponse)
+@router.post(
+    "/google/sync",
+    response_model=GoogleCalendarSyncResponse,
+    dependencies=[Depends(rate_limit_expensive(action="google_calendar_sync"))],
+)
 def sync_google_calendar(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -298,7 +302,11 @@ def get_automation_executions(
 
 # ---------------- Intelligence & Insights Endpoints ----------------
 
-@router.get("/insights/dashboard", response_model=InsightsDashboardResponse)
+@router.get(
+    "/insights/dashboard",
+    response_model=InsightsDashboardResponse,
+    dependencies=[Depends(rate_limit_expensive(action="insights_dashboard"))],
+)
 def get_insights_dashboard(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),

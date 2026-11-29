@@ -14,6 +14,10 @@ from app.core.config import settings
 # Initialize Argon2id password hasher with pwdlib
 _password_hash = PasswordHash((Argon2Hasher(),))
 
+# Precomputed static Argon2id hash used to perform constant-work verification
+# for nonexistent accounts without allocating a new hash on each request.
+DUMMY_ARGON2_HASH: str = "$argon2id$v=19$m=65536,t=3,p=4$rHbj9qWVBp8nOYMO4ENa5Q$Fz5iQKcyWkKsOTmJdd/PpH8XFR+7XJW8xYP+vjhsvdQ"
+
 
 def hash_password(password: str) -> str:
     """Hash password using Argon2id."""
@@ -26,6 +30,20 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
         return _password_hash.verify(plain_password, hashed_password)
     except Exception:
         return False
+
+
+def verify_dummy_password(plain_password: str) -> None:
+    """
+    Perform Argon2id verification against a precomputed static hash.
+
+    Used when a requested account does not exist, ensuring execution time
+    is equivalent to verifying an invalid password for an existing account,
+    mitigating timing-based user enumeration.
+    """
+    try:
+        _password_hash.verify(plain_password, DUMMY_ARGON2_HASH)
+    except Exception:
+        pass
 
 
 def create_access_token(

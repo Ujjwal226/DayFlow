@@ -10,8 +10,10 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.security import decode_access_token, is_ip_in_trusted_proxies
 from app.db.session import get_db
+from app.models.rate_limit import RateLimitScope
 from app.models.user import User
 from app.repositories.user_repository import UserRepository
+from app.services.rate_limit_service import RateLimitService
 
 logger = logging.getLogger("dayflow.auth.dependencies")
 
@@ -144,4 +146,129 @@ def get_client_ip(request: Request) -> str:
         return real_ip.strip()
 
     return peer_ip
+
+
+def rate_limit_anonymous(
+    action: str = "anon_api",
+    max_requests: Optional[int] = None,
+    window_minutes: Optional[int] = None,
+):
+    """Dependency enforcing shared PostgreSQL rate limits on anonymous/public endpoints by client IP."""
+    def dependency(
+        request: Request,
+        db: Session = Depends(get_db),
+        client_ip: str = Depends(get_client_ip),
+    ) -> None:
+        effective_max = max_requests if max_requests is not None else settings.RATE_LIMIT_GENERAL_ANONYMOUS_MAX_REQUESTS
+        effective_window = window_minutes if window_minutes is not None else settings.RATE_LIMIT_GENERAL_ANONYMOUS_WINDOW_MINUTES
+        service = RateLimitService(db)
+        service.check_api_rate_limit(
+            identifier=client_ip,
+            scope=RateLimitScope.CLIENT_IP,
+            action=action,
+            max_requests=effective_max,
+            window_minutes=effective_window,
+        )
+
+    return dependency
+
+
+# Set of endpoint paths that enforce a dedicated rate_limit_expensive policy,
+# exempting them from the outer general authenticated read/write limiter to prevent duplicate increments.
+EXPENSIVE_ENDPOINT_PATHS = {
+    "/api/v1/recurring-tasks/trigger-generation",
+    "/api/v1/focus/analytics",
+    "/api/v1/goals/analytics",
+    "/api/v1/finance/analytics",
+    "/api/v1/finance/export/csv",
+    "/api/v1/integrations/google/sync",
+    "/api/v1/integrations/insights/dashboard",
+}
+
+
+def rate_limit_authenticated(
+    action: str = "user_api",
+    max_requests: Optional[int] = None,
+    window_minutes: Optional[int] = None,
+):
+    """
+    Dependency enforcing shared PostgreSQL rate limits on authenticated endpoints by User ID.
+    If max_requests is omitted, dynamically differentiates HTTP methods:
+    - Safe read methods (GET, HEAD, OPTIONS): RATE_LIMIT_AUTHENTICATED_READ_MAX_REQUESTS (default: 300/min)
+    - State-changing write methods (POST, PUT, PATCH, DELETE): RATE_LIMIT_AUTHENTICATED_WRITE_MAX_REQUESTS (default: 120/min)
+
+    Composition Safety:
+    If a route applies a dedicated tighter limiter (e.g. rate_limit_expensive), the outer general
+    limiter detects the path or request state and skips redundant incrementing, guaranteeing
+    exactly one counter increment per request.
+    """
+    def dependency(
+        request: Request,
+        db: Session = Depends(get_db),
+        current_user: User = Depends(get_current_user),
+    ) -> None:
+        # If this request matches a dedicated expensive rate limited route, skip outer limiter
+        if request.url.path in EXPENSIVE_ENDPOINT_PATHS or getattr(request.state, "rate_limited_expensive", False):
+            return
+
+        if max_requests is not None:
+            effective_max = max_requests
+        else:
+            if request.method in ("GET", "HEAD", "OPTIONS"):
+                effective_max = settings.RATE_LIMIT_AUTHENTICATED_READ_MAX_REQUESTS
+            else:
+                effective_max = settings.RATE_LIMIT_AUTHENTICATED_WRITE_MAX_REQUESTS
+
+        if window_minutes is not None:
+            effective_window = window_minutes
+        else:
+            if request.method in ("GET", "HEAD", "OPTIONS"):
+                effective_window = settings.RATE_LIMIT_AUTHENTICATED_READ_WINDOW_MINUTES
+            else:
+                effective_window = settings.RATE_LIMIT_AUTHENTICATED_WRITE_WINDOW_MINUTES
+
+        # Distinguish read vs write action namespace if default action was used
+        effective_action = action
+        if action == "user_api":
+            tier = "read" if request.method in ("GET", "HEAD", "OPTIONS") else "write"
+            effective_action = f"user_api_{tier}"
+
+        service = RateLimitService(db)
+        service.check_api_rate_limit(
+            identifier=str(current_user.id),
+            scope=RateLimitScope.USER_ID,
+            action=effective_action,
+            max_requests=effective_max,
+            window_minutes=effective_window,
+        )
+
+    return dependency
+
+
+
+def rate_limit_expensive(
+    action: str = "expensive_api",
+    max_requests: Optional[int] = None,
+    window_minutes: Optional[int] = None,
+):
+    """Dependency enforcing tighter shared PostgreSQL rate limits on expensive analytical or sync endpoints."""
+    def dependency(
+        request: Request,
+        db: Session = Depends(get_db),
+        current_user: User = Depends(get_current_user),
+    ) -> None:
+        effective_max = max_requests if max_requests is not None else settings.RATE_LIMIT_EXPENSIVE_MAX_REQUESTS
+        effective_window = window_minutes if window_minutes is not None else settings.RATE_LIMIT_EXPENSIVE_WINDOW_MINUTES
+        service = RateLimitService(db)
+        service.check_api_rate_limit(
+            identifier=str(current_user.id),
+            scope=RateLimitScope.USER_ID,
+            action=action,
+            max_requests=effective_max,
+            window_minutes=effective_window,
+        )
+        # Mark request as evaluated so router-level general limiter does not double count
+        request.state.rate_limited_expensive = True
+
+    return dependency
 

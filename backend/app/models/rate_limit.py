@@ -10,6 +10,7 @@ from app.db.session import Base
 class RateLimitScope(str, enum.Enum):
     CLIENT_IP = "client_ip"
     EMAIL = "email"
+    USER_ID = "user_id"
 
 
 class RateLimitRecord(Base):

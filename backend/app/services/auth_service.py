@@ -12,6 +12,7 @@ from app.core.security import (
     hash_password,
     hash_token,
     verify_password,
+    verify_dummy_password,
 )
 from app.models.refresh_token import RefreshToken
 from app.models.security_token import SecurityToken, TokenType
@@ -19,6 +20,7 @@ from app.models.user import User
 from app.repositories.refresh_token_repository import RefreshTokenRepository
 from app.repositories.security_token_repository import SecurityTokenRepository
 from app.repositories.user_repository import UserRepository
+from app.repositories.rate_limit_repository import RateLimitRepository
 from app.schemas.auth import (
     ForgotPasswordRequest,
     MessageResponse,
@@ -284,13 +286,37 @@ class AuthService:
             message="Your password has been reset successfully. Please sign in with your new password.",
         )
 
-    def login(self, payload: UserLoginRequest) -> Tuple[TokenResponse, str]:
-        """Authenticate user with email and password, returning access token & raw refresh token."""
+    def login(
+        self,
+        payload: UserLoginRequest,
+        client_ip: Optional[str] = None,
+    ) -> Tuple[TokenResponse, str]:
+        """Authenticate user with email and password, returning access token & raw refresh token with brute-force protection."""
         normalized_email = payload.email.strip().lower()
+        effective_ip = client_ip or "unknown"
+
+        # Multi-worker PostgreSQL-backed brute force rate limit check & risk tracking
+        self.rate_limit_service.check_login_rate_limit(
+            client_ip=effective_ip,
+            email=normalized_email,
+        )
+
         user = self.user_repo.get_by_email(normalized_email)
 
-        if not user or not verify_password(payload.password, user.hashed_password):
-            logger.warning("Failed login attempt for email: %s", normalized_email)
+        # Constant-work credential verification to mitigate account enumeration timing attacks
+        if not user:
+            verify_dummy_password(payload.password)
+            account_hash = RateLimitRepository.hash_identifier(normalized_email)[:16]
+            logger.warning("Failed login attempt for non-existent account (ident_hash=%s, ip=%s)", account_hash, effective_ip)
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid email or password.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
+        if not verify_password(payload.password, user.hashed_password):
+            account_hash = RateLimitRepository.hash_identifier(normalized_email)[:16]
+            logger.warning("Failed login attempt for account (ident_hash=%s, ip=%s)", account_hash, effective_ip)
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid email or password.",
@@ -303,6 +329,9 @@ class AuthService:
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Your account has been deactivated. Please contact support.",
             )
+
+        # Successful authentication: reset account-level login attempt counter
+        self.rate_limit_service.reset_login_rate_limit(client_ip=effective_ip, email=normalized_email)
 
         access_token = create_access_token(user_id=user.id)
 

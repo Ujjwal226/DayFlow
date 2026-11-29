@@ -230,3 +230,71 @@ def test_postgres_18_email_outbox_skip_locked(pg_engine, pg_session_factory):
         SessionSetup.close()
         SessionWorker1.close()
         SessionWorker2.close()
+
+
+def test_postgres_18_shared_rate_limiting_concurrency(pg_engine, pg_session_factory):
+    """
+    Verifies that simultaneous concurrent requests from multiple independent sessions/workers
+    atomically update the shared PostgreSQL rate limit counters without lost updates or race conditions.
+    """
+    from app.models.rate_limit import RateLimitScope
+    from app.repositories.rate_limit_repository import RateLimitRepository
+
+    target_email = f"conc_rate_limit_{uuid.uuid4().hex[:8]}@example.com"
+    max_requests = 10
+    window_minutes = 15
+
+    # Run 20 concurrent attempts across 4 independent threads
+    num_threads = 4
+    attempts_per_thread = 5  # Total 20 requests against limit of 10
+    results = []
+    results_lock = threading.Lock()
+
+    def worker_attempt(worker_id: int):
+        for _ in range(attempts_per_thread):
+            session = pg_session_factory()
+            try:
+                repo = RateLimitRepository(session)
+                allowed, count, retry_after = repo.check_and_increment(
+                    action="login_attempt",
+                    scope=RateLimitScope.EMAIL,
+                    raw_identifier=target_email,
+                    max_requests=max_requests,
+                    window_minutes=window_minutes,
+                )
+                session.commit()
+                with results_lock:
+                    results.append((allowed, count))
+            except Exception as e:
+                session.rollback()
+                with results_lock:
+                    results.append((False, str(e)))
+            finally:
+                session.close()
+
+    threads = [threading.Thread(target=worker_attempt, args=(i,)) for i in range(num_threads)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    # Total attempts must equal 20
+    assert len(results) == 20
+
+    # Exactly max_requests (10) must be allowed=True, and 10 must be allowed=False
+    allowed_count = sum(1 for r in results if r[0] is True)
+    denied_count = sum(1 for r in results if r[0] is False)
+
+    assert allowed_count == max_requests, f"Expected exactly {max_requests} allowed, got {allowed_count}"
+    assert denied_count == 10, f"Expected exactly 10 denied, got {denied_count}"
+
+    # Verify final counter in PostgreSQL equals max_requests
+    with pg_engine.connect() as test_conn:
+        repo = RateLimitRepository(pg_session_factory())
+        ident_hash = repo.hash_identifier(target_email)
+        row = test_conn.execute(
+            text("SELECT request_count FROM rate_limit_records WHERE action = 'login_attempt' AND identifier_hash = :h"),
+            {"h": ident_hash},
+        ).fetchone()
+        assert row is not None
+        assert row[0] == max_requests

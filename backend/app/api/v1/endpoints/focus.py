@@ -3,7 +3,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_current_user
+from app.api.dependencies import get_current_user, rate_limit_expensive
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.focus import (
@@ -152,7 +152,11 @@ def update_preferences(
     return service.update_preferences(current_user.id, data)
 
 
-@router.get("/analytics", response_model=FocusAnalyticsOverview)
+@router.get(
+    "/analytics",
+    response_model=FocusAnalyticsOverview,
+    dependencies=[Depends(rate_limit_expensive(action="focus_analytics"))],
+)
 def get_analytics(
     tz: str = Query("UTC", description="User local timezone"),
     current_user: User = Depends(get_current_user),

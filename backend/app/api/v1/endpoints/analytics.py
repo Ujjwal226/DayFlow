@@ -3,7 +3,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_current_user
+from app.api.dependencies import get_current_user, rate_limit_expensive
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.analytics import (
@@ -17,7 +17,11 @@ from app.schemas.analytics import (
 )
 from app.services.analytics_service import AnalyticsService
 
-router = APIRouter(prefix="/analytics", tags=["Productivity Analytics"])
+router = APIRouter(
+    prefix="/analytics",
+    tags=["Productivity Analytics"],
+    dependencies=[Depends(rate_limit_expensive(action="analytics"))],
+)
 
 
 @router.get(

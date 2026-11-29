@@ -247,13 +247,79 @@ DayFlow implements a dedicated `SecurityHeadersMiddleware` enforcing modern defe
   - Can be explicitly overridden via `ENABLE_DOCS=True` in `.env` if authorized.
 
 ### C. Rate Limiting Inventory & Storage Evaluation
-| Endpoint / Action | Scope | Limit | Window | Storage Backend | Multi-Worker Safe | Notes |
+| Category / Endpoint Scope | Scope | Limit | Window | Storage Backend | Multi-Worker Safe | Notes |
 |---|---|---|---|---|---|---|
 | `POST /api/v1/auth/forgot-password` | Client IP | 3 req | 15 min | PostgreSQL (`rate_limit_records`) | Yes | Uses `SELECT ... FOR UPDATE` and salted SHA-256 identifier hashing |
 | `POST /api/v1/auth/forgot-password` | Email | 1 req | 2 min | PostgreSQL (`rate_limit_records`) | Yes | Silent cooldown; preserves generic 200 response |
 | `POST /api/v1/auth/resend-verification` | Client IP | 3 req | 15 min | PostgreSQL (`rate_limit_records`) | Yes | Evaluated using trusted proxy resolution |
 | `POST /api/v1/auth/resend-verification` | Email | 1 req | 2 min | PostgreSQL (`rate_limit_records`) | Yes | Silent cooldown; prevents outbound email flooding |
-| `POST /api/v1/auth/login` | Account / IP | N/A (Stage 6A.2 target) | N/A | N/A | N/A | High-priority target for shared PostgreSQL brute-force throttling |
+| `POST /api/v1/auth/login` | Client IP | 5 req | 15 min | PostgreSQL (`rate_limit_records`) | Yes | Pre-verification hard throttle; raises HTTP 429 with `Retry-After` |
+| `POST /api/v1/auth/login` | Account Identifier | 5 req | 15 min | PostgreSQL (`rate_limit_records`) | Yes | Salted risk tracking; avoids unauthenticated account DoS lockout |
+| `POST /api/v1/auth/register` | Client IP | 10 req | 15 min | PostgreSQL (`rate_limit_records`) | Yes | Anonymous API rate limiting dependency |
+| `POST /api/v1/auth/verify-email` | Client IP | 10 req | 15 min | PostgreSQL (`rate_limit_records`) | Yes | Anonymous token guessing protection |
+| `POST /api/v1/auth/reset-password` | Client IP | 10 req | 15 min | PostgreSQL (`rate_limit_records`) | Yes | Anonymous token guessing protection |
+| **All Authenticated Reads** (GET across calendar, tasks, projects, finance, notes, goals, reminders, recurring, etc.) | User ID | 300 req | 1 min | PostgreSQL (`rate_limit_records`) | Yes | Enforced router-level via `rate_limit_authenticated()` (300 req/min) |
+| **All Authenticated Writes** (POST, PUT, PATCH, DELETE across all modules) | User ID | 120 req | 1 min | PostgreSQL (`rate_limit_records`) | Yes | Enforced router-level via `rate_limit_authenticated()` (120 req/min) |
+| **Expensive Analytics & Reporting** (`/analytics/*`, `/finance/analytics`, `/finance/export/csv`, `/focus/analytics`, `/goals/analytics`, `/recurring-tasks/trigger-generation`, `/integrations/google/sync`, `/integrations/insights/dashboard`) | User ID | 20 req | 1 min | PostgreSQL (`rate_limit_records`) | Yes | Dedicated `rate_limit_expensive()` (20 req/min) with composition deduplication |
+| `/`, `/api/v1/health/live`, `/api/v1/health/ready` | N/A | Exempt | N/A | N/A | Yes | Unthrottled for reliable container orchestration and health probes |
+
+---
+
+## 8. Login Brute-Force Protection & Shared API Rate Limiting (Stage 6A.2)
+
+### A. Dual-Dimension Login Rate Limiting & Account DoS Mitigation
+The login endpoint (`POST /api/v1/auth/login`) evaluates two distinct rate-limiting dimensions:
+1. **Client IP Rate Limiting (Hard Throttle)**:
+   - Resolved using trusted-proxy rules (`get_client_ip`).
+   - Limits password guessing bursts from a single IP address (default: 5 attempts per 15 minutes).
+   - Exceeding this limit returns HTTP 429 with `Retry-After: <seconds>`.
+2. **Account Identifier Risk Tracking (Anti-DoS Protection)**:
+   - Evaluates the normalized, lowercase email address salted and hashed with SHA-256 (`RateLimitScope.EMAIL`).
+   - Tracks distributed password guessing attempts targeting a specific account across rotating IP addresses (default: 5 attempts per 15 minutes).
+   - **Account Denial-of-Service Mitigation**: Reaching the account risk threshold logs security telemetry without an unconditional pre-credential HTTP 429 lockout. An attacker knowing only a victim's email cannot lock out the legitimate user from authenticating with valid credentials.
+   - **Login Log Privacy**: Failed login logs never write raw email addresses or plaintext passwords to application traces. Log entries record only a truncated salted hash of the identifier (`ident_hash=<hash[:16]>`) and client IP.
+   - **Constant-Work Password Verification**: When an email is unrecognized, `AuthService` performs constant-time Argon2id password verification against a precomputed static hash (`verify_dummy_password`), using identical parameters (`m=65536,t=3,p=4`) to eliminate timing differentials that would otherwise enable account enumeration.
+3. **Response & Security Guarantees**:
+   - Generic error messaging (`"Invalid email or password."`) is returned uniformly for incorrect passwords and nonexistent accounts.
+   - Counter resets on success: When a user enters valid credentials, `reset_login_rate_limit(client_ip, email)` immediately clears the account-level attempt record in PostgreSQL.
+
+### B. Shared Multi-Worker PostgreSQL Atomicity
+DayFlow eliminates in-memory or single-process rate-limiting limitations by using the shared PostgreSQL table `rate_limit_records`:
+- **Atomic Seeding & Locking**: When incrementing requests, records are seeded with `request_count = 0` via `INSERT ... ON CONFLICT (action, scope, identifier_hash) DO NOTHING`, followed by `SELECT ... FOR UPDATE` row locking.
+- **Lost Update Prevention**: Multi-threaded and multi-worker concurrent requests are serialized at the database row level, preventing race conditions or lost increments.
+- **Automatic Window Expiry**: When `window_start` is older than `window_minutes`, the counter resets atomically to `1` and updates `window_start` to the current timestamp.
+
+### C. 100% Comprehensive API Route Coverage & Composition Safety
+Stage 6A.2 establishes complete route coverage across all 187 registered FastAPI routes:
+- **Exempt Routes (3)**: `/` (Root), `/api/v1/health/live`, `/api/v1/health/ready`.
+- **Public & Recovery Routes (10)**: Under `/api/v1/auth/*` with dedicated IP throttles and token cooldowns.
+- **Authenticated Read & Write Routes (160)**: Protected router-level across 17 modules via `rate_limit_authenticated()`. Read operations (GET, HEAD) are constrained to 300 req/min; write operations (POST, PUT, PATCH, DELETE) are constrained to 120 req/min by user ID.
+- **Expensive Analytics & Sync Routes (14)**: Dedicated 20 req/min policy via `rate_limit_expensive()`.
+- **Composition Deduplication**: To avoid double increments on expensive routes enclosed by router-level limiters, `rate_limit_authenticated()` checks `request.url.path in EXPENSIVE_ENDPOINT_PATHS` or `request.state.rate_limited_expensive`, guaranteeing exactly one counter increment per request. Verified via automated regression tests.
+
+### D. Frontend HTTP 429 Handling
+The frontend Axios client (`frontend/src/api/client.ts`) handles HTTP 429 responses smoothly:
+- Detects HTTP 429 status codes without triggering session termination or token-refresh flows.
+- Extracts `Retry-After` seconds and backend `detail` messages, surfacing human-readable retry guidance to users.
+
+### E. Database Schema Update
+- Alembic revision `c4d5e6f7a8b9_add_user_id_to_rate_limit_scope.py` added `USER_ID` to the PostgreSQL `rate_limit_scope` enum type, maintaining a linear migration graph.
+
+### F. Configuration Reference
+| Configuration Variable | Default | Purpose |
+|---|---|---|
+| `AUTH_LOGIN_RATE_LIMIT_IP_MAX_ATTEMPTS` | `5` | Max login attempts per IP within window |
+| `AUTH_LOGIN_RATE_LIMIT_IP_WINDOW_MINUTES` | `15` | Window duration in minutes for IP login attempts |
+| `AUTH_LOGIN_RATE_LIMIT_ACCOUNT_MAX_ATTEMPTS` | `5` | Max login attempts per account email within window |
+| `AUTH_LOGIN_RATE_LIMIT_ACCOUNT_WINDOW_MINUTES` | `15` | Window duration in minutes for account login attempts |
+| `RATE_LIMIT_GENERAL_ANONYMOUS_MAX_REQUESTS` | `60` | General unauthenticated request limit per minute |
+| `RATE_LIMIT_GENERAL_ANONYMOUS_WINDOW_MINUTES` | `1` | General unauthenticated window duration |
+| `RATE_LIMIT_AUTHENTICATED_READ_MAX_REQUESTS` | `300` | Authenticated read request limit per minute |
+| `RATE_LIMIT_AUTHENTICATED_READ_WINDOW_MINUTES` | `1` | Authenticated read window duration |
+| `RATE_LIMIT_AUTHENTICATED_WRITE_MAX_REQUESTS` | `120` | Authenticated write request limit per minute |
+| `RATE_LIMIT_AUTHENTICATED_WRITE_WINDOW_MINUTES` | `1` | Authenticated write window duration |
+| `RATE_LIMIT_EXPENSIVE_MAX_REQUESTS` | `20` | Expensive action request limit per minute |
+| `RATE_LIMIT_EXPENSIVE_WINDOW_MINUTES` | `1` | Expensive action window duration |
 
 ### D. Token Encryption Clarification
 DayFlow utilizes the Python `cryptography.fernet` library for storing external OAuth credentials (such as Google Calendar access and refresh tokens). **Fernet specification strictly employs AES-128-CBC with PKCS7 padding and HMAC-SHA256 authenticated encryption**, using a 256-bit derived key (128 bits for AES encryption and 128 bits for HMAC authentication). References in earlier notes mentioning "AES-256 Fernet" are corrected accordingly.

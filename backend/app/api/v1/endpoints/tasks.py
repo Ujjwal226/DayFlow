@@ -5,7 +5,10 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_current_user
+from app.api.dependencies import (
+    get_current_user,
+    rate_limit_authenticated,
+)
 from app.db.session import get_db
 from app.models.task import TaskPriority, TaskStatus
 from app.models.user import User

@@ -105,6 +105,21 @@ apiClient.interceptors.response.use(
 
     // Parse and extract clean backend error message
     let errorMessage = 'An unexpected error occurred.';
+    if (error.response?.status === 429) {
+      const retryAfter = error.response.headers['retry-after'];
+      const backendDetail = (error.response?.data as Record<string, unknown>)?.detail as string;
+      if (backendDetail) {
+        errorMessage = retryAfter
+          ? `${backendDetail} (Try again in ${retryAfter}s)`
+          : backendDetail;
+      } else {
+        errorMessage = retryAfter
+          ? `Too many requests. Please wait ${retryAfter} seconds before trying again.`
+          : 'Too many requests. Please slow down and try again shortly.';
+      }
+      return Promise.reject(new Error(errorMessage));
+    }
+
     if (error.response?.data && typeof error.response.data === 'object') {
       const data = error.response.data as Record<string, unknown>;
       errorMessage = (data.detail as string) || (data.message as string) || JSON.stringify(data);

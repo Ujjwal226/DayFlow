@@ -2,7 +2,7 @@ from typing import Optional
 from fastapi import APIRouter, Cookie, Depends, Response, status
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_client_ip, get_current_user, validate_csrf_origin
+from app.api.dependencies import get_client_ip, get_current_user, validate_csrf_origin, rate_limit_anonymous
 from app.core.config import settings
 from app.db.session import get_db
 from app.models.user import User
@@ -50,6 +50,7 @@ def _clear_refresh_cookie(response: Response) -> None:
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Register new user account",
+    dependencies=[Depends(rate_limit_anonymous(action="auth_register", max_requests=10, window_minutes=15))],
 )
 def register(
     payload: UserRegisterRequest,
@@ -64,6 +65,7 @@ def register(
     response_model=MessageResponse,
     status_code=status.HTTP_200_OK,
     summary="Verify user email address using token",
+    dependencies=[Depends(rate_limit_anonymous(action="auth_verify_email", max_requests=10, window_minutes=15))],
 )
 def verify_email(
     payload: VerifyEmailRequest,
@@ -108,6 +110,7 @@ def forgot_password(
     response_model=MessageResponse,
     status_code=status.HTTP_200_OK,
     summary="Reset password using valid token",
+    dependencies=[Depends(rate_limit_anonymous(action="auth_reset_password", max_requests=10, window_minutes=15))],
 )
 def reset_password(
     payload: ResetPasswordRequest,
@@ -127,9 +130,10 @@ def login(
     payload: UserLoginRequest,
     response: Response,
     db: Session = Depends(get_db),
+    client_ip: str = Depends(get_client_ip),
 ) -> TokenResponse:
     auth_service = AuthService(db)
-    token_response, refresh_token = auth_service.login(payload)
+    token_response, refresh_token = auth_service.login(payload, client_ip=client_ip)
     _set_refresh_cookie(response, refresh_token)
     return token_response
 

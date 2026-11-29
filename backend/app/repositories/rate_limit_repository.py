@@ -65,44 +65,35 @@ class RateLimitRepository:
         current_time = now or datetime.now(timezone.utc)
         ident_hash = self.hash_identifier(raw_identifier)
 
-        record = self.get_for_update(action, scope, ident_hash)
-
-        if record is None:
-            # First request in a new window. Use ON CONFLICT DO NOTHING to handle race conditions
-            expires_at = current_time + timedelta(minutes=window_minutes)
-            new_id = uuid.uuid4()
-            insert_stmt = (
-                pg_insert(RateLimitRecord)
-                .values(
-                    id=new_id,
-                    action=action,
-                    scope=scope,
-                    identifier_hash=ident_hash,
-                    request_count=1,
-                    window_start=current_time,
-                    expires_at=expires_at,
-                )
-                .on_conflict_do_nothing(
-                    index_elements=["action", "scope", "identifier_hash"]
-                )
+        # In PostgreSQL and concurrent environments, use an atomic INSERT ... ON CONFLICT DO UPDATE
+        # or acquire a row-level lock cleanly.
+        # First ensure the row exists using ON CONFLICT DO NOTHING
+        expires_at = current_time + timedelta(minutes=window_minutes)
+        new_id = uuid.uuid4()
+        insert_stmt = (
+            pg_insert(RateLimitRecord)
+            .values(
+                id=new_id,
+                action=action,
+                scope=scope,
+                identifier_hash=ident_hash,
+                request_count=0,
+                window_start=current_time,
+                expires_at=expires_at,
             )
-            result = self.db.execute(insert_stmt)
-            if result.rowcount > 0:
-                self.db.flush()
-                return True, 1, None
+            .on_conflict_do_nothing(
+                index_elements=["action", "scope", "identifier_hash"]
+            )
+        )
+        self.db.execute(insert_stmt)
 
-            # Another concurrent thread inserted the record before us.
-            # get_for_update blocks until that thread commits (or rolls back).
-            record = self.get_for_update(action, scope, ident_hash)
-            if record is None:
-                # If thread 1 rolled back, recursively try again
-                return self.check_and_increment(
-                    action, scope, raw_identifier, max_requests, window_minutes, now=current_time
-                )
-
-            # Note: when thread 1 inserted and committed, record is now locked by our transaction.
-            # Its request_count reflects thread 1's request. We must now evaluate thread 2's request:
-            # Proceed directly to check if window expired, limit reached, or increment counter below!
+        # Now acquire row lock exclusively
+        record = self.get_for_update(action, scope, ident_hash)
+        if record is None:
+            # Recursive fallback if the conflicting transaction rolled back before committing
+            return self.check_and_increment(
+                action, scope, raw_identifier, max_requests, window_minutes, now=current_time
+            )
 
         # Check if current window has expired
         record_expires_at = record.expires_at
@@ -110,7 +101,7 @@ class RateLimitRepository:
             record_expires_at = record_expires_at.replace(tzinfo=timezone.utc)
 
         if current_time >= record_expires_at:
-            # Window expired; reset window and counter
+            # Window expired; reset window and set counter to 1
             record.request_count = 1
             record.window_start = current_time
             record.expires_at = current_time + timedelta(minutes=window_minutes)
@@ -128,6 +119,16 @@ class RateLimitRepository:
         self.db.add(record)
         self.db.flush()
         return True, record.request_count, None
+
+    def reset_counter(self, action: str, scope: RateLimitScope, raw_identifier: str) -> bool:
+        """Reset or delete the counter for an identifier upon successful action (e.g. successful login)."""
+        ident_hash = self.hash_identifier(raw_identifier)
+        record = self.get_for_update(action, scope, ident_hash)
+        if record is not None:
+            self.db.delete(record)
+            self.db.flush()
+            return True
+        return False
 
     def cleanup_expired(self, now: Optional[datetime] = None) -> int:
         """Purge all expired rate limit records to prevent table bloating."""

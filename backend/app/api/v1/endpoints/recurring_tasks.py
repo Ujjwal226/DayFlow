@@ -4,7 +4,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_current_user
+from app.api.dependencies import get_current_user, rate_limit_expensive
 from app.db.session import get_db
 from app.models.recurring_task import RecurrenceFrequency
 from app.models.user import User
@@ -152,7 +152,11 @@ def skip_recurring_task_occurrence(
 MAX_GENERATION_FUTURE_DAYS = 30
 
 
-@router.post("/trigger-generation", response_model=dict)
+@router.post(
+    "/trigger-generation",
+    response_model=dict,
+    dependencies=[Depends(rate_limit_expensive(action="recurring_tasks_generate"))],
+)
 def trigger_generation(
     payload: Optional[TriggerGenerationRequest] = None,
     target_date: Optional[date] = Query(None, description="Generate up to target date (max 30 days into future)"),

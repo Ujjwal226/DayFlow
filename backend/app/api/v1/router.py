@@ -1,4 +1,5 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+from app.api.dependencies import rate_limit_authenticated
 from app.api.v1.endpoints.activity_logs import router as activity_logs_router
 from app.api.v1.endpoints.analytics import router as analytics_router
 from app.api.v1.endpoints.auth import router as auth_router
@@ -21,23 +22,30 @@ from app.api.v1.endpoints.tags import router as tags_router
 from app.api.v1.endpoints.tasks import router as tasks_router
 
 api_v1_router = APIRouter()
+
+# 1. Exempt Monitoring & Public/Self-Governing Endpoints
 api_v1_router.include_router(health_router)
 api_v1_router.include_router(auth_router)
-api_v1_router.include_router(calendar_router)
-api_v1_router.include_router(dashboard_router)
-api_v1_router.include_router(analytics_router)
-api_v1_router.include_router(activity_logs_router)
-api_v1_router.include_router(notes_router)
-api_v1_router.include_router(projects_router)
-api_v1_router.include_router(recurring_tasks_router)
-api_v1_router.include_router(categories_router)
-api_v1_router.include_router(tags_router)
-api_v1_router.include_router(tasks_router)
-api_v1_router.include_router(subtasks_router)
-api_v1_router.include_router(reminders_router)
-api_v1_router.include_router(notifications_router)
-api_v1_router.include_router(notification_preferences_router)
-api_v1_router.include_router(focus_router)
-api_v1_router.include_router(goals_router)
-api_v1_router.include_router(finance_router)
-api_v1_router.include_router(integration_router)
+
+# 2. Fully Protected Authenticated Routers with Method-Aware Rate Limiting
+# (Reads: 300 req/min, Writes: 120 req/min, with nested Expensive overrides where applied)
+auth_rate_limit = [Depends(rate_limit_authenticated())]
+
+api_v1_router.include_router(calendar_router, dependencies=auth_rate_limit)
+api_v1_router.include_router(dashboard_router, dependencies=auth_rate_limit)
+api_v1_router.include_router(analytics_router)  # Has router-level rate_limit_expensive (20 req/min)
+api_v1_router.include_router(activity_logs_router, dependencies=auth_rate_limit)
+api_v1_router.include_router(notes_router, dependencies=auth_rate_limit)
+api_v1_router.include_router(projects_router, dependencies=auth_rate_limit)
+api_v1_router.include_router(recurring_tasks_router, dependencies=auth_rate_limit)
+api_v1_router.include_router(categories_router, dependencies=auth_rate_limit)
+api_v1_router.include_router(tags_router, dependencies=auth_rate_limit)
+api_v1_router.include_router(tasks_router, dependencies=auth_rate_limit)
+api_v1_router.include_router(subtasks_router, dependencies=auth_rate_limit)
+api_v1_router.include_router(reminders_router, dependencies=auth_rate_limit)
+api_v1_router.include_router(notifications_router, dependencies=auth_rate_limit)
+api_v1_router.include_router(notification_preferences_router, dependencies=auth_rate_limit)
+api_v1_router.include_router(focus_router, dependencies=auth_rate_limit)
+api_v1_router.include_router(goals_router, dependencies=auth_rate_limit)
+api_v1_router.include_router(finance_router, dependencies=auth_rate_limit)
+api_v1_router.include_router(integration_router, dependencies=auth_rate_limit)

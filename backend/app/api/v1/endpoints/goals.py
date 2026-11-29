@@ -4,7 +4,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_current_user
+from app.api.dependencies import get_current_user, rate_limit_expensive
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.goal import (
@@ -77,7 +77,11 @@ def list_goals(
     return GoalListResponse(items=items, total=total, page=page, page_size=page_size, total_pages=total_pages)
 
 
-@router.get("/analytics", response_model=GoalAnalyticsOverview)
+@router.get(
+    "/analytics",
+    response_model=GoalAnalyticsOverview,
+    dependencies=[Depends(rate_limit_expensive(action="goals_analytics"))],
+)
 def get_goal_analytics(
     tz: str = Query("UTC", description="User preferred timezone name (e.g. America/New_York)"),
     current_user: User = Depends(get_current_user),
