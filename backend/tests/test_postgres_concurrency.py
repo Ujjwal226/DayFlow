@@ -298,3 +298,153 @@ def test_postgres_18_shared_rate_limiting_concurrency(pg_engine, pg_session_fact
         ).fetchone()
         assert row is not None
         assert row[0] == max_requests
+
+
+def test_postgres_18_automation_dedup_concurrency(pg_engine, pg_session_factory):
+    """
+    Verifies that simultaneous concurrent worker threads attempting to claim the same
+    (rule_id, dedup_key) on PostgreSQL 18 result in exactly ONE worker succeeding
+    and all competing workers gracefully receiving None (without unhandled database errors).
+    """
+    from app.models.integration import AutomationRule, AutomationExecution
+    from app.repositories.integration_repository import IntegrationRepository
+
+    user_id = uuid.uuid4()
+    rule_id = uuid.uuid4()
+
+    # Setup rule in DB
+    with pg_session_factory() as session:
+        user = User(
+            id=user_id,
+            email=f"pg_auto_user_{uuid.uuid4().hex[:8]}@example.com",
+            display_name="PG Auto User",
+            hashed_password=hash_password("Pass123!"),
+            is_active=True,
+        )
+        session.add(user)
+        rule = AutomationRule(
+            id=rule_id,
+            user_id=user_id,
+            name="Concurrent Rule",
+            trigger_type="CONCURRENT_EVENT",
+            trigger_config="{}",
+            conditions="[]",
+            actions="[]",
+            is_active=True,
+        )
+        session.add(rule)
+        session.commit()
+
+    dedup = f"conc_auto:{uuid.uuid4()}"
+    num_threads = 4
+    results = []
+    lock = threading.Lock()
+
+    def worker_claim(worker_idx: int):
+        with pg_session_factory() as session:
+            repo = IntegrationRepository(session)
+            claimed = repo.claim_automation_execution(rule_id, user_id, "CONCURRENT_EVENT", dedup)
+            if claimed is not None:
+                session.commit()
+                with lock:
+                    results.append((worker_idx, True, claimed.id))
+            else:
+                with lock:
+                    results.append((worker_idx, False, None))
+
+    threads = [threading.Thread(target=worker_claim, args=(i,)) for i in range(num_threads)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    # Exactly 1 worker succeeded, 3 failed gracefully
+    success_count = sum(1 for r in results if r[1] is True)
+    failure_count = sum(1 for r in results if r[1] is False)
+    assert success_count == 1, f"Expected 1 winner, got {success_count}: {results}"
+    assert failure_count == num_threads - 1
+
+    # Verify exactly 1 execution record exists in PostgreSQL
+    with pg_engine.connect() as test_conn:
+        count = test_conn.execute(
+            text("SELECT count(1) FROM automation_executions WHERE rule_id = :rid AND dedup_key = :k"),
+            {"rid": rule_id, "k": dedup},
+        ).scalar()
+        assert count == 1
+
+
+def test_postgres_18_notification_and_email_idempotent_concurrency(pg_engine, pg_session_factory):
+    """
+    Verifies that simultaneous concurrent worker threads attempting to create the identical
+    notification and email delivery on PostgreSQL 18 result in exactly ONE notification and
+    ONE email delivery record created, with all other workers gracefully suppressed.
+    """
+    from app.models.reminder import Notification, EmailDelivery
+    from app.repositories.notification_repository import NotificationRepository
+
+    user_id = uuid.uuid4()
+    with pg_session_factory() as session:
+        user = User(
+            id=user_id,
+            email=f"pg_notif_user_{uuid.uuid4().hex[:8]}@example.com",
+            display_name="PG Notif User",
+            hashed_password=hash_password("Pass123!"),
+            is_active=True,
+        )
+        session.add(user)
+        session.commit()
+
+    dedup = f"goal:conc_test:{uuid.uuid4()}:OVERDUE"
+    num_threads = 4
+    results = []
+    lock = threading.Lock()
+
+    def worker_notify(worker_idx: int):
+        with pg_session_factory() as session:
+            repo = NotificationRepository(session)
+            notif = Notification(
+                user_id=user_id,
+                title="Goal Overdue",
+                message="Your goal is overdue",
+                type="GOAL_OVERDUE",
+                dedup_key=dedup,
+            )
+            email = EmailDelivery(
+                user_id=user_id,
+                recipient_email=f"user_{worker_idx}@example.com",
+                subject="Alert",
+                body="Details",
+                status="PENDING",
+            )
+            c_notif, c_email = repo.create_idempotent_notification(notif, email)
+            if c_notif is not None:
+                session.commit()
+                with lock:
+                    results.append((worker_idx, True, c_notif.id, c_email.id))
+            else:
+                with lock:
+                    results.append((worker_idx, False, None, None))
+
+    threads = [threading.Thread(target=worker_notify, args=(i,)) for i in range(num_threads)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    success_count = sum(1 for r in results if r[1] is True)
+    failure_count = sum(1 for r in results if r[1] is False)
+    assert success_count == 1, f"Expected 1 winner, got {success_count}: {results}"
+    assert failure_count == num_threads - 1
+
+    # Verify exactly 1 notification and 1 email delivery exist in PostgreSQL
+    with pg_engine.connect() as test_conn:
+        notif_count = test_conn.execute(
+            text("SELECT count(1) FROM notifications WHERE user_id = :uid AND dedup_key = :k"),
+            {"uid": user_id, "k": dedup},
+        ).scalar()
+        email_count = test_conn.execute(
+            text("SELECT count(1) FROM email_deliveries WHERE user_id = :uid"),
+            {"uid": user_id},
+        ).scalar()
+        assert notif_count == 1
+        assert email_count == 1

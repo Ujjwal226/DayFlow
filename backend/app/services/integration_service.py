@@ -746,7 +746,7 @@ class AutomationService:
         ]
 
     def trigger_event(self, trigger_type: str, event_context: Dict[str, Any], user_id: uuid.UUID, dedup_key: Optional[str] = None) -> int:
-        """Evaluates active automation rules for a given trigger event and safely executes valid actions."""
+        """Evaluates active automation rules for a given trigger event and safely executes valid actions with concurrency protection."""
         active_rules = self.repo.get_active_automation_rules_by_trigger(trigger_type)
         executed_count = 0
 
@@ -754,6 +754,7 @@ class AutomationService:
             if rule.user_id != user_id:
                 continue
 
+            # Pre-check: if dedup_key already recorded, skip immediately
             if dedup_key and self.repo.has_execution_record(rule.id, dedup_key):
                 continue
 
@@ -764,20 +765,42 @@ class AutomationService:
                 if not self._evaluate_conditions(conditions, event_context):
                     continue
 
-                # 2. Action execution with loop prevention & transaction safety
+                # 2. Concurrency claim for non-null dedup_key to prevent race conditions across parallel workers
+                execution = None
+                if dedup_key is not None:
+                    execution = self.repo.claim_automation_execution(
+                        rule_id=rule.id,
+                        user_id=user_id,
+                        trigger_event=trigger_type,
+                        dedup_key=dedup_key,
+                    )
+                    if execution is None:
+                        # Another concurrent worker already claimed or finished this (rule_id, dedup_key)
+                        continue
+
+                # 3. Action execution with loop prevention & transaction safety
                 actions = json.loads(rule.actions) if isinstance(rule.actions, str) else rule.actions
                 results = self._execute_actions(actions, event_context, user_id)
 
                 elapsed_ms = int((time.time() - t0) * 1000)
-                self.repo.create_automation_execution(
-                    rule_id=rule.id,
-                    user_id=user_id,
-                    trigger_event=trigger_type,
-                    status="SUCCESS",
-                    action_results=results,
-                    dedup_key=dedup_key,
-                    execution_time_ms=elapsed_ms,
-                )
+                if execution is not None:
+                    # Update claimed execution
+                    execution.status = "SUCCESS"
+                    execution.action_results = json.dumps(results)
+                    execution.execution_time_ms = elapsed_ms
+                else:
+                    # For NULL dedup_key, record execution directly
+                    self.repo.create_automation_execution(
+                        rule_id=rule.id,
+                        user_id=user_id,
+                        trigger_event=trigger_type,
+                        status="SUCCESS",
+                        action_results=results,
+                        dedup_key=dedup_key,
+                        execution_time_ms=elapsed_ms,
+                        commit=False,
+                    )
+
                 rule.last_triggered_at = datetime.now(timezone.utc)
                 rule.execution_count += 1
                 self.db.commit()
@@ -785,16 +808,22 @@ class AutomationService:
 
             except Exception as e:
                 elapsed_ms = int((time.time() - t0) * 1000)
-                self.repo.create_automation_execution(
-                    rule_id=rule.id,
-                    user_id=user_id,
-                    trigger_event=trigger_type,
-                    status="FAILED",
-                    action_results=[],
-                    dedup_key=dedup_key,
-                    error_message=str(e),
-                    execution_time_ms=elapsed_ms,
-                )
+                if execution is not None:
+                    execution.status = "FAILED"
+                    execution.error_message = str(e)
+                    execution.execution_time_ms = elapsed_ms
+                else:
+                    self.repo.create_automation_execution(
+                        rule_id=rule.id,
+                        user_id=user_id,
+                        trigger_event=trigger_type,
+                        status="FAILED",
+                        action_results=[],
+                        dedup_key=dedup_key,
+                        error_message=str(e),
+                        execution_time_ms=elapsed_ms,
+                        commit=False,
+                    )
                 self.db.commit()
 
         return executed_count

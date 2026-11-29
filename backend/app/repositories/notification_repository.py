@@ -1,7 +1,8 @@
 import uuid
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import List, Optional, Tuple
 from sqlalchemy import select, and_, func, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.reminder import Notification, NotificationPreference, EmailDelivery
@@ -41,6 +42,46 @@ class NotificationRepository:
         self.db.flush()
         self.db.refresh(notification)
         return notification
+
+    def create_idempotent_notification(
+        self,
+        notification: Notification,
+        email_delivery: Optional[EmailDelivery] = None,
+    ) -> Tuple[Optional[Notification], Optional[EmailDelivery]]:
+        """
+        Atomically attempts to create a notification (and optional email delivery) with deduplication protection.
+        If notification.dedup_key is provided and already exists for (user_id, dedup_key),
+        returns (None, None) without creating an email delivery or modifying existing records.
+        If dedup_key is unique or None, creates the notification (and email delivery) in a nested savepoint.
+        """
+        if notification.dedup_key is not None:
+            # Check pre-flight
+            existing = self.db.scalars(
+                select(Notification).where(
+                    and_(
+                        Notification.user_id == notification.user_id,
+                        Notification.dedup_key == notification.dedup_key,
+                    )
+                )
+            ).first()
+            if existing is not None:
+                return (None, None)
+
+        try:
+            with self.db.begin_nested():
+                self.db.add(notification)
+                self.db.flush()
+                if email_delivery is not None:
+                    email_delivery.notification_id = notification.id
+                    self.db.add(email_delivery)
+                    self.db.flush()
+            self.db.refresh(notification)
+            if email_delivery is not None:
+                self.db.refresh(email_delivery)
+            return (notification, email_delivery)
+        except IntegrityError:
+            # A concurrent worker already inserted this (user_id, dedup_key)
+            return (None, None)
 
     def mark_as_read(self, notification: Notification) -> Notification:
         notification.is_read = True

@@ -3,6 +3,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import List, Optional
 from sqlalchemy import select, and_, desc
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.integration import (
@@ -195,6 +196,7 @@ class IntegrationRepository:
         dedup_key: Optional[str] = None,
         error_message: Optional[str] = None,
         execution_time_ms: int = 0,
+        commit: bool = True,
     ) -> AutomationExecution:
         execution = AutomationExecution(
             rule_id=rule_id,
@@ -207,9 +209,47 @@ class IntegrationRepository:
             execution_time_ms=execution_time_ms,
         )
         self.db.add(execution)
-        self.db.commit()
-        self.db.refresh(execution)
+        if commit:
+            self.db.commit()
+            self.db.refresh(execution)
+        else:
+            self.db.flush()
         return execution
+
+    def claim_automation_execution(
+        self,
+        rule_id: uuid.UUID,
+        user_id: uuid.UUID,
+        trigger_event: str,
+        dedup_key: Optional[str],
+    ) -> Optional[AutomationExecution]:
+        """
+        Atomically claims execution for a given (rule_id, dedup_key).
+        Returns the new AutomationExecution with status='RUNNING' if claimed,
+        or None if an execution with the same dedup_key was already claimed or completed.
+        If dedup_key is None, a new execution is always created.
+        """
+        if dedup_key is not None and self.has_execution_record(rule_id, dedup_key):
+            return None
+
+        execution = AutomationExecution(
+            rule_id=rule_id,
+            user_id=user_id,
+            trigger_event=trigger_event,
+            dedup_key=dedup_key,
+            status="RUNNING",
+            action_results="[]",
+            execution_time_ms=0,
+        )
+        try:
+            # Use a savepoint to catch unique constraint conflicts without rolling back the outer transaction
+            with self.db.begin_nested():
+                self.db.add(execution)
+                self.db.flush()
+            return execution
+        except IntegrityError:
+            # Another worker already claimed this (rule_id, dedup_key)
+            return None
 
     def has_execution_record(self, rule_id: uuid.UUID, dedup_key: str) -> bool:
         stmt = select(AutomationExecution.id).where(

@@ -11,6 +11,7 @@ from sqlalchemy import (
     Text,
     Uuid,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -276,7 +277,14 @@ class AutomationExecution(Base):
     user = relationship("User")
 
     __table_args__ = (
-        Index("ix_auto_exec_rule_dedup", "rule_id", "dedup_key", unique=False),
+        Index(
+            "ix_auto_exec_rule_dedup",
+            "rule_id",
+            "dedup_key",
+            unique=True,
+            postgresql_where=text("dedup_key IS NOT NULL"),
+            sqlite_where=text("dedup_key IS NOT NULL"),
+        ),
     )
 
 

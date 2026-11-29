@@ -57,8 +57,19 @@ def run_migrations_online() -> None:
     and associate a connection with the context.
 
     """
+    # Prefer explicit connection if provided in config attributes
+    connection = config.attributes.get("connection", None)
+    if connection is not None:
+        context.configure(connection=connection, target_metadata=target_metadata)
+        with context.begin_transaction():
+            context.run_migrations()
+        return
+
     configuration = config.get_section(config.config_ini_section, {})
-    configuration["sqlalchemy.url"] = settings.DATABASE_URL
+    # Use config's sqlalchemy.url if explicitly overridden, otherwise default to settings.DATABASE_URL
+    if "sqlalchemy.url" not in configuration or not configuration["sqlalchemy.url"]:
+        configuration["sqlalchemy.url"] = settings.DATABASE_URL
+
     connectable = engine_from_config(
         configuration,
         prefix="sqlalchemy.",

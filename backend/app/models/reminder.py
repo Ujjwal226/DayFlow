@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 from typing import List, Optional
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, Uuid, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, Uuid, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
@@ -100,6 +100,8 @@ class Notification(Base):
     type: Mapped[str] = mapped_column(String(32), default="REMINDER", nullable=False)
     is_read: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, index=True)
     read_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Deduplication key for idempotency: e.g. "goal:<goal_id>:GOAL_OVERDUE:<date>"
+    dedup_key: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -115,6 +117,14 @@ class Notification(Base):
     __table_args__ = (
         Index("ix_notifications_user_read", "user_id", "is_read"),
         Index("ix_notifications_user_created", "user_id", "created_at"),
+        Index(
+            "uq_notifications_user_dedup",
+            "user_id",
+            "dedup_key",
+            unique=True,
+            postgresql_where=text("dedup_key IS NOT NULL"),
+            sqlite_where=text("dedup_key IS NOT NULL"),
+        ),
     )
 
 

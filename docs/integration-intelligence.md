@@ -64,7 +64,9 @@ When an event has unpushed local changes (`mapping.last_synced_hash != calculate
 
 ### 4.1 Models & Schemas
 - `AutomationRule`: Stores user-configured rules with `trigger_type`, `trigger_config`, `conditions`, and `actions`.
-- `AutomationExecution`: Audit history logging execution duration in milliseconds, trigger event, dedup key, status (`SUCCESS`, `FAILED`, `SKIPPED`), and action results.
+- `AutomationExecution`: Audit history logging execution duration in milliseconds, trigger event, dedup key, status (`RUNNING`, `SUCCESS`, `FAILED`, `SKIPPED`), and action results.
+  - **Durable Concurrency Idempotency**: Protected by a partial unique index on `(rule_id, dedup_key) WHERE dedup_key IS NOT NULL` (migration `d5e6f7a8b9c0`).
+  - **Two-Phase Concurrency Claim**: Parallel workers claim execution via `IntegrationRepository.claim_automation_execution()` using nested savepoints before executing external side effects. If a duplicate claim occurs, competing workers are gracefully suppressed without double execution or unhandled 500 errors. Multiple executions with `NULL` dedup keys remain supported for non-deduplicated triggers.
 
 ### 4.2 Complete Catalogue of 22 Triggers
 

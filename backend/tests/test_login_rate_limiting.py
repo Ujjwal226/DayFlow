@@ -310,6 +310,7 @@ def test_full_application_route_rate_limit_coverage():
     unprotected = []
     total = 0
 
+    # Inspect all registered APIRoute instances directly from public app.routes
     for r in app.routes:
         if isinstance(r, APIRoute):
             total += 1

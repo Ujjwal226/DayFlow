@@ -277,88 +277,110 @@ class ReminderSchedulerService:
                 if days_to_target < 0 and overdue_enabled:
                     notif_type = "GOAL_OVERDUE"
                     title = f"Goal Overdue: {goal.title}"
-                    # Check deduplication: notification for this specific goal_id, type & date
-                    # Stored in message or checked by unique title matching the goal title & ID
-                    existing = (
-                        self.db.query(Notification)
-                        .filter(
-                            Notification.user_id == goal.user_id,
-                            Notification.type == notif_type,
-                            Notification.title == title,
-                            Notification.message.like(f"%[{goal.id}]%"),
-                            Notification.created_at >= datetime.combine(today_date, time.min, tzinfo=timezone.utc),
+                    dedup_key = f"goal:{goal.id}:OVERDUE:{today_date.isoformat()}"
+
+                    notification = None
+                    if in_app_enabled:
+                        notification = Notification(
+                            user_id=goal.user_id,
+                            title=title,
+                            message=f"Goal '{goal.title}' [{goal.id}] was due on {goal.target_date.isoformat()} and is currently at {goal.progress_percentage}% progress.",
+                            type=notif_type,
+                            dedup_key=dedup_key,
                         )
-                        .first()
-                    )
-                    if not existing:
-                        notification = None
-                        if in_app_enabled:
-                            notification = Notification(
-                                user_id=goal.user_id,
-                                title=title,
-                                message=f"Goal '{goal.title}' [{goal.id}] was due on {goal.target_date.isoformat()} and is currently at {goal.progress_percentage}% progress.",
-                                type=notif_type,
-                            )
-                            self.notification_repo.create(notification)
 
-                        if email_enabled and not in_quiet:
-                            email_delivery = EmailDelivery(
-                                user_id=goal.user_id,
-                                notification_id=notification.id if notification else None,
-                                recipient_email=user.email,
-                                subject=f"DayFlow Alert: {title}",
-                                body=f"Your goal '{goal.title}' [{goal.id}] is overdue (due {goal.target_date.isoformat()}). Current progress: {goal.progress_percentage}%.",
-                                status="PENDING",
-                                attempts=0,
-                                next_retry_at=current_time,
-                            )
-                            self.notification_repo.create_email_delivery(email_delivery)
+                    email_delivery = None
+                    if email_enabled and not in_quiet:
+                        email_delivery = EmailDelivery(
+                            user_id=goal.user_id,
+                            recipient_email=user.email,
+                            subject=f"DayFlow Alert: {title}",
+                            body=f"Your goal '{goal.title}' [{goal.id}] is overdue (due {goal.target_date.isoformat()}). Current progress: {goal.progress_percentage}%.",
+                            status="PENDING",
+                            attempts=0,
+                            next_retry_at=current_time,
+                        )
 
-                        self.db.commit()
-                        processed_count += 1
+                    # Atomically create notification and optional email delivery if not already recorded
+                    if notification is not None:
+                        created_notif, created_email = self.notification_repo.create_idempotent_notification(
+                            notification=notification,
+                            email_delivery=email_delivery,
+                        )
+                        if created_notif is not None:
+                            self.db.commit()
+                            processed_count += 1
+                    elif email_delivery is not None:
+                        # In the rare event in_app is disabled but email is enabled, use dedup_key on a surrogate notification
+                        surrogate_notif = Notification(
+                            user_id=goal.user_id,
+                            title=title,
+                            message=f"Goal '{goal.title}' [{goal.id}] was due on {goal.target_date.isoformat()}.",
+                            type=notif_type,
+                            dedup_key=dedup_key,
+                            is_read=True,  # Hidden surrogate for tracking idempotency
+                        )
+                        created_notif, created_email = self.notification_repo.create_idempotent_notification(
+                            notification=surrogate_notif,
+                            email_delivery=email_delivery,
+                        )
+                        if created_notif is not None:
+                            self.db.commit()
+                            processed_count += 1
 
                 # B. Approaching Goal Deadline Notification (within 2 days / 48 hours)
                 elif 0 <= days_to_target <= 2 and due_date_enabled:
                     notif_type = "GOAL_DEADLINE"
                     day_str = "today" if days_to_target == 0 else f"in {days_to_target} day{'s' if days_to_target > 1 else ''}"
                     title = f"Goal Deadline Approaching: {goal.title}"
-                    existing = (
-                        self.db.query(Notification)
-                        .filter(
-                            Notification.user_id == goal.user_id,
-                            Notification.type == notif_type,
-                            Notification.title == title,
-                            Notification.message.like(f"%[{goal.id}]%"),
-                            Notification.created_at >= datetime.combine(today_date, time.min, tzinfo=timezone.utc),
+                    dedup_key = f"goal:{goal.id}:DEADLINE:{today_date.isoformat()}"
+
+                    notification = None
+                    if in_app_enabled:
+                        notification = Notification(
+                            user_id=goal.user_id,
+                            title=title,
+                            message=f"Goal '{goal.title}' [{goal.id}] is due {day_str} ({goal.target_date.isoformat()}). Current progress: {goal.progress_percentage}%.",
+                            type=notif_type,
+                            dedup_key=dedup_key,
                         )
-                        .first()
-                    )
-                    if not existing:
-                        notification = None
-                        if in_app_enabled:
-                            notification = Notification(
-                                user_id=goal.user_id,
-                                title=title,
-                                message=f"Goal '{goal.title}' [{goal.id}] is due {day_str} ({goal.target_date.isoformat()}). Current progress: {goal.progress_percentage}%.",
-                                type=notif_type,
-                            )
-                            self.notification_repo.create(notification)
 
-                        if email_enabled and not in_quiet:
-                            email_delivery = EmailDelivery(
-                                user_id=goal.user_id,
-                                notification_id=notification.id if notification else None,
-                                recipient_email=user.email,
-                                subject=f"DayFlow Reminder: {title}",
-                                body=f"Your goal '{goal.title}' [{goal.id}] is due {day_str} ({goal.target_date.isoformat()}). Progress is currently at {goal.progress_percentage}%.",
-                                status="PENDING",
-                                attempts=0,
-                                next_retry_at=current_time,
-                            )
-                            self.notification_repo.create_email_delivery(email_delivery)
+                    email_delivery = None
+                    if email_enabled and not in_quiet:
+                        email_delivery = EmailDelivery(
+                            user_id=goal.user_id,
+                            recipient_email=user.email,
+                            subject=f"DayFlow Reminder: {title}",
+                            body=f"Your goal '{goal.title}' [{goal.id}] is due {day_str} ({goal.target_date.isoformat()}). Progress is currently at {goal.progress_percentage}%.",
+                            status="PENDING",
+                            attempts=0,
+                            next_retry_at=current_time,
+                        )
 
-                        self.db.commit()
-                        processed_count += 1
+                    if notification is not None:
+                        created_notif, created_email = self.notification_repo.create_idempotent_notification(
+                            notification=notification,
+                            email_delivery=email_delivery,
+                        )
+                        if created_notif is not None:
+                            self.db.commit()
+                            processed_count += 1
+                    elif email_delivery is not None:
+                        surrogate_notif = Notification(
+                            user_id=goal.user_id,
+                            title=title,
+                            message=f"Goal '{goal.title}' [{goal.id}] is due {day_str}.",
+                            type=notif_type,
+                            dedup_key=dedup_key,
+                            is_read=True,
+                        )
+                        created_notif, created_email = self.notification_repo.create_idempotent_notification(
+                            notification=surrogate_notif,
+                            email_delivery=email_delivery,
+                        )
+                        if created_notif is not None:
+                            self.db.commit()
+                            processed_count += 1
 
             except Exception as e:
                 self.db.rollback()
@@ -394,43 +416,54 @@ class ReminderSchedulerService:
                     if due_date_enabled:
                         notif_type = "MILESTONE_DUE"
                         title = f"Milestone Due Soon: {ms.title}"
-                        existing = (
-                            self.db.query(Notification)
-                            .filter(
-                                Notification.user_id == ms.goal.user_id,
-                                Notification.type == notif_type,
-                                Notification.title == title,
-                                Notification.message.like(f"%[{ms.id}]%"),
-                                Notification.created_at >= datetime.combine(today_date, time.min, tzinfo=timezone.utc),
+                        dedup_key = f"milestone:{ms.id}:DUE:{today_date.isoformat()}"
+
+                        notification = None
+                        if in_app_enabled:
+                            notification = Notification(
+                                user_id=ms.goal.user_id,
+                                title=title,
+                                message=f"Milestone '{ms.title}' [{ms.id}] for goal '{ms.goal.title}' is due on {ms.due_date.isoformat()}.",
+                                type=notif_type,
+                                dedup_key=dedup_key,
                             )
-                            .first()
-                        )
-                        if not existing:
-                            notification = None
-                            if in_app_enabled:
-                                notification = Notification(
-                                    user_id=ms.goal.user_id,
-                                    title=title,
-                                    message=f"Milestone '{ms.title}' [{ms.id}] for goal '{ms.goal.title}' is due on {ms.due_date.isoformat()}.",
-                                    type=notif_type,
-                                )
-                                self.notification_repo.create(notification)
 
-                            if email_enabled and not in_quiet:
-                                email_delivery = EmailDelivery(
-                                    user_id=ms.goal.user_id,
-                                    notification_id=notification.id if notification else None,
-                                    recipient_email=user.email,
-                                    subject=f"DayFlow Milestone Alert: {title}",
-                                    body=f"Milestone '{ms.title}' [{ms.id}] for goal '{ms.goal.title}' is due on {ms.due_date.isoformat()}.",
-                                    status="PENDING",
-                                    attempts=0,
-                                    next_retry_at=current_time,
-                                )
-                                self.notification_repo.create_email_delivery(email_delivery)
+                        email_delivery = None
+                        if email_enabled and not in_quiet:
+                            email_delivery = EmailDelivery(
+                                user_id=ms.goal.user_id,
+                                recipient_email=user.email,
+                                subject=f"DayFlow Milestone Alert: {title}",
+                                body=f"Milestone '{ms.title}' [{ms.id}] for goal '{ms.goal.title}' is due on {ms.due_date.isoformat()}.",
+                                status="PENDING",
+                                attempts=0,
+                                next_retry_at=current_time,
+                            )
 
-                            self.db.commit()
-                            processed_count += 1
+                        if notification is not None:
+                            created_notif, created_email = self.notification_repo.create_idempotent_notification(
+                                notification=notification,
+                                email_delivery=email_delivery,
+                            )
+                            if created_notif is not None:
+                                self.db.commit()
+                                processed_count += 1
+                        elif email_delivery is not None:
+                            surrogate_notif = Notification(
+                                user_id=ms.goal.user_id,
+                                title=title,
+                                message=f"Milestone '{ms.title}' [{ms.id}] for goal '{ms.goal.title}' is due on {ms.due_date.isoformat()}.",
+                                type=notif_type,
+                                dedup_key=dedup_key,
+                                is_read=True,
+                            )
+                            created_notif, created_email = self.notification_repo.create_idempotent_notification(
+                                notification=surrogate_notif,
+                                email_delivery=email_delivery,
+                            )
+                            if created_notif is not None:
+                                self.db.commit()
+                                processed_count += 1
             except Exception as e:
                 self.db.rollback()
                 logger.error("Error processing milestone notification %s: %s", ms.id, str(e))

@@ -32,9 +32,11 @@ The implementation is backed by an Alembic migration (`b2c3d4e5f6a7`) creating f
 - `title`: String(255).
 - `message`: Text.
 - `type`: String(32) (`REMINDER`, `TASK_DUE`, `OVERDUE`, `SYSTEM`).
+- `dedup_key`: String(255), optional idempotency deduplication key (e.g. `goal:<id>:OVERDUE:<date>`).
 - `is_read`: Boolean (defaults to `false`).
 - `read_at`: DateTime(timezone=True), timestamp when marked read.
 - `created_at`: DateTime(timezone=True).
+- **Concurrency & Idempotency Guarantee**: Backed by partial unique index `uq_notifications_user_dedup` on `(user_id, dedup_key) WHERE dedup_key IS NOT NULL` (migration `d5e6f7a8b9c0`). Coordinated via `NotificationRepository.create_idempotent_notification()` so notification creation and associated email-delivery creation are atomic; duplicate submissions gracefully return `(None, None)` without creating extra outbox records or clobbering existing notification read state.
 
 ### C. `email_deliveries` (Outbox Pattern)
 - `id`: UUID Primary Key.
