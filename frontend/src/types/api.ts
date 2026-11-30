@@ -2,7 +2,7 @@ export interface RootResponse {
   app_name: string;
   version: string;
   status: string;
-  documentation: string;
+  documentation?: string | null;
 }
 
 export interface LivenessResponse {

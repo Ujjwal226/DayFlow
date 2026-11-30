@@ -20,6 +20,14 @@ export const WelcomePage: React.FC = () => {
   const isBackendHealthy = liveness?.status === 'ok';
   const isDbHealthy = readiness?.database === 'connected';
 
+  // Derive dynamic API documentation URL safely:
+  // - In production (PROD): never fallback to localhost; only show if VITE_API_BASE_URL and root.documentation are both set.
+  // - In development (DEV): permit localhost:8000 fallback if VITE_API_BASE_URL is unset.
+  const isDev = import.meta.env.DEV;
+  const configuredApiUrl = (import.meta.env.VITE_API_BASE_URL || (isDev ? 'http://localhost:8000' : '')).replace(/\/+$/, '');
+  const docsPath = root?.documentation;
+  const docsUrl = docsPath && configuredApiUrl ? (docsPath.startsWith('http') ? docsPath : `${configuredApiUrl}${docsPath}`) : null;
+
   return (
     <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col justify-between selection:bg-emerald-500 selection:text-white">
       {/* Top Navigation */}
@@ -194,15 +202,17 @@ export const WelcomePage: React.FC = () => {
               <Layers className="w-4 h-4 text-slate-400" />
               <span>FastAPI 0.115 • React 18 • TypeScript • Tailwind CSS • SQLAlchemy 2.0</span>
             </div>
-            <a
-              href="http://localhost:8000/docs"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300 font-medium transition"
-            >
-              <span>Swagger API Docs</span>
-              <ArrowUpRight className="w-3.5 h-3.5" />
-            </a>
+            {docsUrl && (
+              <a
+                href={docsUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300 font-medium transition"
+              >
+                <span>Swagger API Docs</span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </a>
+            )}
           </div>
         </div>
       </main>
