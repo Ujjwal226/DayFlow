@@ -4,7 +4,7 @@ import logging
 import threading
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Callable, Dict, List, Optional, Set
 from sqlalchemy.orm import Session
 
@@ -195,7 +195,7 @@ class SchedulerRunner:
             raise
 
     def _register_default_jobs(self) -> None:
-        """Registers all 10 existing DayFlow background operations."""
+        """Registers all 9 existing DayFlow background operations."""
 
         # 1. Due reminders (every 30s)
         self.register_job(
@@ -383,7 +383,6 @@ class SchedulerRunner:
 
     async def _main_loop(self) -> None:
         """Main coordinator loop for leadership acquisition and job scheduling."""
-        from datetime import datetime, timezone, timedelta
 
         # Track when each job is next due
         next_run_times: Dict[str, datetime] = {
