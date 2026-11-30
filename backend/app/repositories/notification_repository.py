@@ -129,14 +129,20 @@ class NotificationRepository:
         return delivery
 
     def get_pending_email_deliveries(
-        self, current_time: datetime, limit: int = 50, lock: bool = False
+        self,
+        current_time: datetime,
+        limit: int = 50,
+        lock: bool = False,
+        user_id: Optional[uuid.UUID] = None,
     ) -> List[EmailDelivery]:
-        query = select(EmailDelivery).where(
-            and_(
-                EmailDelivery.status == "PENDING",
-                EmailDelivery.next_retry_at <= current_time,
-            )
-        ).order_by(EmailDelivery.created_at.asc()).limit(limit)
+        filters = [
+            EmailDelivery.status == "PENDING",
+            EmailDelivery.next_retry_at <= current_time,
+        ]
+        if user_id is not None:
+            filters.append(EmailDelivery.user_id == user_id)
+
+        query = select(EmailDelivery).where(and_(*filters)).order_by(EmailDelivery.created_at.asc()).limit(limit)
 
         if lock:
             bind = self.db.get_bind()
@@ -147,26 +153,45 @@ class NotificationRepository:
 
         return list(self.db.scalars(query).all())
 
-    def recover_abandoned_email_deliveries(self, stale_threshold: datetime) -> int:
-        """Recovers email deliveries stuck in PROCESSING due to worker crashes."""
-        stmt = (
-            select(EmailDelivery)
-            .where(
-                and_(
-                    EmailDelivery.status == "PROCESSING",
-                    EmailDelivery.last_attempt_at <= stale_threshold,
-                )
-            )
-        )
+    def recover_abandoned_email_deliveries(
+        self,
+        stale_threshold: datetime,
+        user_id: Optional[uuid.UUID] = None,
+    ) -> int:
+        """
+        Recovers email deliveries stuck in PROCESSING due to worker crashes.
+        Uses FOR UPDATE SKIP LOCKED on PostgreSQL so concurrent recovery runs do not conflict.
+        Preserves terminal FAILED status if max attempts (MAX_EMAIL_ATTEMPTS=5) already reached.
+        """
+        filters = [
+            EmailDelivery.status == "PROCESSING",
+            EmailDelivery.last_attempt_at <= stale_threshold,
+        ]
+        if user_id is not None:
+            filters.append(EmailDelivery.user_id == user_id)
+
+        stmt = select(EmailDelivery).where(and_(*filters))
+        bind = self.db.get_bind()
+        if bind and bind.dialect.name == "postgresql":
+            stmt = stmt.with_for_update(skip_locked=True)
+        elif bind and bind.dialect.name != "sqlite":
+            stmt = stmt.with_for_update()
+
         abandoned = list(self.db.scalars(stmt).all())
         now = datetime.now(timezone.utc)
+        recovered_count = 0
         for d in abandoned:
-            d.status = "PENDING"
-            d.next_retry_at = now
-            d.error_message = "Recovered from abandoned worker process"
+            if d.attempts >= 5:
+                d.status = "FAILED"
+                d.error_message = "Abandoned in PROCESSING after reaching maximum delivery attempts"
+            else:
+                d.status = "PENDING"
+                d.next_retry_at = now
+                d.error_message = "Recovered from abandoned worker process"
+                recovered_count += 1
         if abandoned:
             self.db.flush()
-        return len(abandoned)
+        return recovered_count
 
 
     def update_email_delivery(self, delivery: EmailDelivery) -> EmailDelivery:

@@ -75,6 +75,12 @@ class Settings(BaseSettings):
     RATE_LIMIT_EXPENSIVE_MAX_REQUESTS: int = 20
     RATE_LIMIT_EXPENSIVE_WINDOW_MINUTES: int = 1
 
+    # Background Scheduler & Leader Election Settings (Stage 6B.2)
+    SCHEDULER_ENABLED: bool = False
+    SCHEDULER_LOCK_ID: int = 84729103  # Stable 64-bit int advisory lock ID for DayFlow scheduler leader
+    SCHEDULER_POLL_INTERVAL_SECONDS: int = 30
+    SCHEDULER_SHUTDOWN_TIMEOUT_SECONDS: int = 10
+
     # Integration & Security Encryption Settings (Fernet: AES-128-CBC + HMAC-SHA256)
     INTEGRATION_ENCRYPTION_KEY: str = "tVv5F3m9J_X8Pq0kL4r2W7yA1c6E9b8D3f5G7h2J4k8="
 

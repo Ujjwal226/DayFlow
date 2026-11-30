@@ -481,8 +481,9 @@ class ReminderSchedulerService:
 
     def process_budget_notifications(self, current_time: Optional[datetime] = None) -> int:
         """Checks monthly budgets against 75%, 90%, 100% thresholds and creates alerts respecting quiet hours & user preferences."""
+        from datetime import date
         now_utc = current_time or datetime.now(timezone.utc)
-        today = now_utc.date()
+        today = current_time.date() if current_time is not None else date.today()
         year = today.year
         month = today.month
 

@@ -89,12 +89,17 @@ To mitigate the impact of the crash window:
 - The scheduler employs **PostgreSQL Row-Level Locking** via `SELECT ... FOR UPDATE SKIP LOCKED` to protect concurrent database claims.
 - When multiple backend processes or worker threads run concurrently, each process atomically locks and claims distinct pending rows.
 - Other workers skip locked rows without blocking, preventing concurrent workers from processing or transmitting the same email or reminder twice.
-- *Testing Limitation Note*: Actual multi-process PostgreSQL locking has not yet been verified through a live PostgreSQL concurrency test (test fixtures execute on SQLite in-memory).
+- **Stage 6B.2 Concurrency Verification**: Verified across independent sessions on PostgreSQL 18 (`dayflow_concurrency_test`).
+
+### Scheduler Leadership & PostgreSQL Session Advisory Locks (Stage 6B.2)
+- Multi-instance background scheduling is coordinated via PostgreSQL session-level advisory locks (`pg_try_advisory_lock` with lock ID `84729103`).
+- Exactly one cluster instance acts as the scheduler leader and dispatches background tasks.
+- If the leader instance drops its database connection or crashes, PostgreSQL immediately releases the advisory lock, allowing a standby instance to acquire leadership.
+- Individual jobs prevent overlapping executions using asyncio locks.
 
 ### Worker Crash Recovery
 - If a worker crashes mid-run, its database connection drops, releasing any active row locks.
-- Uncommitted deliveries remain `status = 'PENDING'` with their scheduled `next_retry_at`.
-- Upon service restart or in the next scheduler cycle, the surviving worker automatically picks up and processes pending deliveries, guaranteeing that deliveries are never permanently stranded.
+- Abandoned email deliveries stuck in `PROCESSING` status are periodically recovered by `NotificationRepository.recover_abandoned_email_deliveries()` using `FOR UPDATE SKIP LOCKED`. Deliveries reaching maximum attempts (`>= 5`) are cleanly marked `FAILED`.
 
 ### Retry Semantics & Bounded Exponential Backoff
 - When an email delivery fails (due to network timeout, DNS failure, or SMTP rejection), the scheduler catches the exception and schedules a retry with exponential backoff:

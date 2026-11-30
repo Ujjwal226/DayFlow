@@ -317,7 +317,8 @@ class FinanceRepository:
         self,
         user_id: uuid.UUID,
         data: FinancialTransactionCreate,
-        transfer_id: Optional[uuid.UUID] = None
+        transfer_id: Optional[uuid.UUID] = None,
+        commit: bool = True,
     ) -> FinancialTransaction:
         tx_type = data.transaction_type.value if hasattr(data.transaction_type, "value") else data.transaction_type
         tx = FinancialTransaction(
@@ -342,8 +343,11 @@ class FinanceRepository:
                 tag_link = FinancialTransactionTag(transaction_id=tx.id, tag_id=tid)
                 self.db.add(tag_link)
 
-        self.db.commit()
-        self.db.refresh(tx)
+        if commit:
+            self.db.commit()
+            self.db.refresh(tx)
+        else:
+            self.db.flush()
         return tx
 
     def update_transaction(
@@ -535,15 +539,22 @@ class FinanceRepository:
             RecurringFinancialTransaction.user_id == user_id
         ).order_by(RecurringFinancialTransaction.next_occurrence.asc()).all()
 
-    def get_due_recurring_rules(self, as_of_date: date) -> List[RecurringFinancialTransaction]:
-        return self.db.query(RecurringFinancialTransaction).filter(
+    def get_due_recurring_rules(self, as_of_date: date, lock: bool = False) -> List[RecurringFinancialTransaction]:
+        query = self.db.query(RecurringFinancialTransaction).filter(
             RecurringFinancialTransaction.is_active.is_(True),
             RecurringFinancialTransaction.next_occurrence <= as_of_date,
             or_(
                 RecurringFinancialTransaction.end_date.is_(None),
                 RecurringFinancialTransaction.end_date >= RecurringFinancialTransaction.next_occurrence
             )
-        ).all()
+        )
+        if lock:
+            bind = self.db.get_bind()
+            if bind and bind.dialect.name == "postgresql":
+                query = query.with_for_update(skip_locked=True)
+            elif bind and bind.dialect.name != "sqlite":
+                query = query.with_for_update()
+        return query.all()
 
     def create_recurring_rule(self, user_id: uuid.UUID, data: RecurringTransactionCreate) -> RecurringFinancialTransaction:
         freq = data.frequency.value if hasattr(data.frequency, "value") else data.frequency
@@ -583,15 +594,24 @@ class FinanceRepository:
         self.db.delete(rule)
         self.db.commit()
 
-    def record_recurring_occurrence(self, rule_id: uuid.UUID, occurrence_date: date, tx_id: uuid.UUID) -> RecurringOccurrenceRecord:
+    def record_recurring_occurrence(
+        self,
+        rule_id: uuid.UUID,
+        occurrence_date: date,
+        tx_id: uuid.UUID,
+        commit: bool = True,
+    ) -> RecurringOccurrenceRecord:
         record = RecurringOccurrenceRecord(
             recurring_rule_id=rule_id,
             occurrence_date=occurrence_date,
             generated_transaction_id=tx_id,
         )
         self.db.add(record)
-        self.db.commit()
-        self.db.refresh(record)
+        if commit:
+            self.db.commit()
+            self.db.refresh(record)
+        else:
+            self.db.flush()
         return record
 
     def has_occurrence_record(self, rule_id: uuid.UUID, occurrence_date: date) -> bool:

@@ -54,3 +54,14 @@ def get_readiness(db: Session = Depends(get_db)):
         details="Database connection verified.",
     )
 
+
+@router.get(
+    "/scheduler",
+    status_code=status.HTTP_200_OK,
+    summary="Scheduler Health and Leadership Status",
+    description="Inspect background scheduler runner state, leadership status, and sanitized job execution status.",
+)
+def get_scheduler_status():
+    from app.core.scheduler_runner import scheduler_runner
+    return scheduler_runner.get_health_status()
+

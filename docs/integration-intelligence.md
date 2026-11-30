@@ -67,6 +67,7 @@ When an event has unpushed local changes (`mapping.last_synced_hash != calculate
 - `AutomationExecution`: Audit history logging execution duration in milliseconds, trigger event, dedup key, status (`RUNNING`, `SUCCESS`, `FAILED`, `SKIPPED`), and action results.
   - **Durable Concurrency Idempotency**: Protected by a partial unique index on `(rule_id, dedup_key) WHERE dedup_key IS NOT NULL` (migration `d5e6f7a8b9c0`).
   - **Two-Phase Concurrency Claim**: Parallel workers claim execution via `IntegrationRepository.claim_automation_execution()` using nested savepoints before executing external side effects. If a duplicate claim occurs, competing workers are gracefully suppressed without double execution or unhandled 500 errors. Multiple executions with `NULL` dedup keys remain supported for non-deduplicated triggers.
+  - **Stage 6B.2 Scheduler Leadership**: Evaluated periodically by the elected PostgreSQL scheduler leader runner (`app.core.scheduler_runner`). Non-leaders avoid running background automations to minimize database query contention.
 
 ### 4.2 Complete Catalogue of 22 Triggers
 

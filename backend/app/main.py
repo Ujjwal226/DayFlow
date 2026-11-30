@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from app.api.v1.router import api_v1_router
 from app.core.config import settings, setup_logging
 from app.core.middleware import SecurityHeadersMiddleware
+from app.core.scheduler_runner import scheduler_runner
 from app.schemas.health import RootResponse
 
 # Initialize logging
@@ -19,7 +20,14 @@ async def lifespan(app: FastAPI):
     logger.info("Starting %s in %s mode...", settings.APP_NAME, settings.APP_ENV)
     # Validate security settings at startup
     settings.validate_security()
+
+    # Start background scheduler if enabled
+    await scheduler_runner.start()
+
     yield
+
+    # Stop scheduler and release advisory lock gracefully
+    await scheduler_runner.stop()
     logger.info("Shutting down %s...", settings.APP_NAME)
 
 

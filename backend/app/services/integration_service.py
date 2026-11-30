@@ -1258,8 +1258,9 @@ class IntelligenceService:
             return []
 
         now = datetime.now(timezone.utc)
-        curr_year = now.year
-        curr_month = now.month
+        today = date.today()
+        curr_year = today.year
+        curr_month = today.month
         prev_month = 12 if curr_month == 1 else curr_month - 1
         prev_year = curr_year - 1 if curr_month == 1 else curr_year
 

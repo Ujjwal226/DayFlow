@@ -628,47 +628,56 @@ class FinanceService:
         return True
 
     def process_due_recurring_transactions(self, as_of_date: Optional[date] = None) -> int:
+        from sqlalchemy.exc import IntegrityError
         target_date = as_of_date or date.today()
-        due_rules = self.repo.get_due_recurring_rules(target_date)
+        # Use row-level locking on PostgreSQL so concurrent worker passes do not process the same rule
+        due_rules = self.repo.get_due_recurring_rules(target_date, lock=True)
         processed_count = 0
 
         for rule in due_rules:
             occ_date = rule.next_occurrence
-            if not self.repo.has_occurrence_record(rule.id, occ_date):
-                tx_data = FinancialTransactionCreate(
-                    account_id=rule.account_id,
-                    category_id=rule.category_id,
-                    transaction_type=rule.transaction_type,
-                    amount=rule.amount,
-                    currency=rule.currency,
-                    transaction_date=occ_date,
-                    description=rule.description,
-                    merchant_or_source=rule.merchant_or_source,
-                    notes=f"Auto-generated recurring transaction: {rule.description}",
-                )
-                tx = self.repo.create_transaction(rule.user_id, tx_data)
-                self.repo.record_recurring_occurrence(rule.id, occ_date, tx.id)
-                rule.last_generated_occurrence = occ_date
-                processed_count += 1
+            try:
+                # Wrap the generation of transaction and occurrence record in a nested savepoint
+                # to prevent UniqueViolation from aborting the outer transaction or unrelated rules
+                with self.db.begin_nested():
+                    if not self.repo.has_occurrence_record(rule.id, occ_date):
+                        tx_data = FinancialTransactionCreate(
+                            account_id=rule.account_id,
+                            category_id=rule.category_id,
+                            transaction_type=rule.transaction_type,
+                            amount=rule.amount,
+                            currency=rule.currency,
+                            transaction_date=occ_date,
+                            description=rule.description,
+                            merchant_or_source=rule.merchant_or_source,
+                            notes=f"Auto-generated recurring transaction: {rule.description}",
+                        )
+                        tx = self.repo.create_transaction(rule.user_id, tx_data, commit=False)
+                        self.repo.record_recurring_occurrence(rule.id, occ_date, tx.id, commit=False)
+                        rule.last_generated_occurrence = occ_date
+                        processed_count += 1
 
-                # Emit automation trigger RECURRING_TRANSACTION_GENERATED
-                try:
-                    from app.core.events import emit_event
-                    emit_event(
-                        db=self.db,
-                        trigger_type="RECURRING_TRANSACTION_GENERATED",
-                        user_id=rule.user_id,
-                        event_context={
-                            "rule_id": str(rule.id),
-                            "transaction_id": str(tx.id),
-                            "amount": float(rule.amount),
-                            "currency": rule.currency,
-                            "occurrence_date": occ_date.isoformat(),
-                        },
-                        dedup_key=f"recurring_tx:{rule.id}:{occ_date}",
-                    )
-                except Exception:
-                    pass
+                        # Emit automation trigger RECURRING_TRANSACTION_GENERATED
+                        try:
+                            from app.core.events import emit_event
+                            emit_event(
+                                db=self.db,
+                                trigger_type="RECURRING_TRANSACTION_GENERATED",
+                                user_id=rule.user_id,
+                                event_context={
+                                    "rule_id": str(rule.id),
+                                    "transaction_id": str(tx.id),
+                                    "amount": float(rule.amount),
+                                    "currency": rule.currency,
+                                    "occurrence_date": occ_date.isoformat(),
+                                },
+                                dedup_key=f"recurring_tx:{rule.id}:{occ_date}",
+                            )
+                        except Exception:
+                            pass
+            except IntegrityError:
+                # Concurrent worker already recorded this occurrence for (rule_id, occurrence_date)
+                pass
 
             anchor_day = rule.start_date.day if rule.start_date else None
             next_occ = advance_next_occurrence(occ_date, rule.frequency, anchor_day=anchor_day)
