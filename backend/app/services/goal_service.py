@@ -1,3 +1,4 @@
+import math
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -24,6 +25,7 @@ from app.repositories.notification_repository import NotificationRepository
 from app.schemas.goal import (
     GoalAnalyticsOverview,
     GoalCategoryCount,
+    GoalCompletionDateCount,
     GoalCreate,
     GoalPriorityCount,
     GoalResponse,

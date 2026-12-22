@@ -38,7 +38,7 @@ describe('calendarApi', () => {
 
     expect(apiClient.get).toHaveBeenCalledTimes(1);
     const [url, config] = (apiClient.get as ReturnType<typeof vi.fn>).mock.calls[0];
-    expect(url).toBe('/calendar/feed');
+    expect(url).toBe('/api/v1/calendar/feed');
     const params = config.params as URLSearchParams;
     expect(params.get('start')).toBe('2026-11-01T00:00:00Z');
     expect(params.get('end')).toBe('2026-11-30T00:00:00Z');

@@ -44,8 +44,8 @@ export const FocusPage: React.FC = () => {
       setHistory(histRes);
       setTasks(taskRes.items);
 
-      if (activeRes?.session.task_id) {
-        setSelectedTaskId(activeRes.session.task_id);
+      if (activeRes?.task_id) {
+        setSelectedTaskId(activeRes.task_id);
       }
     } catch (err: unknown) {
       console.error('Failed to load focus state:', err);
@@ -90,7 +90,7 @@ export const FocusPage: React.FC = () => {
     try {
       setIsLoading(true);
       setError(null);
-      const updated = await focusApi.pauseSession(activeSession.session.id);
+      const updated = await focusApi.pauseSession(activeSession.id);
       setActiveSession(updated);
     } catch (err: unknown) {
       console.error('Error pausing session:', err);
@@ -106,7 +106,7 @@ export const FocusPage: React.FC = () => {
     try {
       setIsLoading(true);
       setError(null);
-      const updated = await focusApi.resumeSession(activeSession.session.id);
+      const updated = await focusApi.resumeSession(activeSession.id);
       setActiveSession(updated);
     } catch (err: unknown) {
       console.error('Error resuming session:', err);
@@ -122,7 +122,7 @@ export const FocusPage: React.FC = () => {
     try {
       setIsLoading(true);
       setError(null);
-      await focusApi.completeSession(activeSession.session.id);
+      await focusApi.completeSession(activeSession.id);
       setActiveSession(null);
       // Refresh analytics and history
       const [anRes, histRes] = await Promise.all([
@@ -145,7 +145,7 @@ export const FocusPage: React.FC = () => {
     try {
       setIsLoading(true);
       setError(null);
-      await focusApi.abandonSession(activeSession.session.id);
+      await focusApi.abandonSession(activeSession.id);
       setActiveSession(null);
       // Refresh analytics and history
       const [anRes, histRes] = await Promise.all([
@@ -168,7 +168,7 @@ export const FocusPage: React.FC = () => {
     try {
       setIsLoading(true);
       setError(null);
-      const transitioned = await focusApi.skipSession(activeSession.session.id);
+      const transitioned = await focusApi.skipSession(activeSession.id);
       setActiveSession(transitioned);
       // Refresh analytics and history
       const [anRes, histRes] = await Promise.all([

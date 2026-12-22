@@ -1,17 +1,18 @@
 import uuid
 from datetime import date, datetime
 from typing import List, Optional
-import zoneinfo
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.core.timezone import parse_iana_timezone
 
 
 def validate_iana_timezone(v: Optional[str]) -> str:
-    tz_str = v.strip() if v else "UTC"
     try:
-        zoneinfo.ZoneInfo(tz_str)
+        canonical, _ = parse_iana_timezone(v)
+        return canonical
     except Exception:
+        tz_str = v.strip() if v else "UTC"
         raise ValueError(f"Invalid IANA timezone identifier: '{tz_str}'")
-    return tz_str
 
 
 class CalendarEventBase(BaseModel):

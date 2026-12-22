@@ -41,10 +41,11 @@ class AnalyticsService:
     @staticmethod
     def _validate_timezone(tz_name: Optional[str]) -> zoneinfo.ZoneInfo:
         """Validate and return ZoneInfo; raise HTTP 422 if invalid."""
-        if not tz_name or tz_name.strip() == "":
-            return zoneinfo.ZoneInfo("UTC")
+        from app.core.timezone import parse_iana_timezone
+
         try:
-            return zoneinfo.ZoneInfo(tz_name.strip())
+            _, tz = parse_iana_timezone(tz_name)
+            return tz
         except Exception:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,

@@ -17,17 +17,13 @@ export interface FocusSession {
   notes: string | null;
   created_at: string;
   updated_at: string;
+  remaining_seconds?: number;
+  is_expired?: boolean;
   task_title?: string | null;
   project_name?: string | null;
 }
 
-export interface FocusSessionActiveResponse {
-  session: FocusSession;
-  server_time: string;
-  elapsed_seconds: number;
-  remaining_seconds: number;
-  is_expired: boolean;
-}
+export type FocusSessionActiveResponse = FocusSession;
 
 export interface FocusSessionStartPayload {
   session_type?: FocusSessionType;

@@ -1,0 +1,11 @@
+.git
+.gitignore
+.pytest_cache
+node_modules
+*.log
+.env
+.env.*
+!.env.docker.example
+backend/.venv
+frontend/dist
+frontend/node_modules

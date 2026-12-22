@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { getLocalTimezone } from '../../utils/timezone';
 import { CalendarEventCreatePayload, CalendarEventItem, CalendarEventUpdatePayload } from '../../types/calendar';
 import { X, Calendar as CalendarIcon, Clock, MapPin, Palette, Trash2, AlertCircle } from 'lucide-react';
 
@@ -41,7 +42,7 @@ export const CalendarEventModal: React.FC<CalendarEventModalProps> = ({
 
     setError(null);
     setConfirmDelete(false);
-    const userTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    const userTz = getLocalTimezone();
     setTimezoneStr(userTz);
 
     if (event) {

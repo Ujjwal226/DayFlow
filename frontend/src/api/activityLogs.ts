@@ -18,7 +18,7 @@ export const activityLogsApi = {
     if (params.page !== undefined) cleanParams.page = params.page;
     if (params.page_size !== undefined) cleanParams.page_size = params.page_size;
 
-    const response = await apiClient.get<ActivityLogListResponse>('/activity-logs', {
+    const response = await apiClient.get<ActivityLogListResponse>('/api/v1/activity-logs', {
       params: cleanParams,
     });
     return response.data;
@@ -30,7 +30,7 @@ export const activityLogsApi = {
     pageSize: number = 20
   ): Promise<ActivityLogListResponse> => {
     const response = await apiClient.get<ActivityLogListResponse>(
-      `/tasks/${taskId}/activity`,
+      `/api/v1/tasks/${taskId}/activity`,
       {
         params: {
           page,

@@ -26,7 +26,7 @@ export const calendarApi = {
     if (query.priority) params.append('priority', query.priority);
     if (query.recurring_only !== undefined) params.append('recurring_only', String(query.recurring_only));
 
-    const response = await apiClient.get<CalendarFeedResponse>('/calendar/feed', {
+    const response = await apiClient.get<CalendarFeedResponse>('/api/v1/calendar/feed', {
       params,
     });
     return response.data;
@@ -36,7 +36,7 @@ export const calendarApi = {
    * Create a new standalone or task-associated calendar event.
    */
   createEvent: async (payload: CalendarEventCreatePayload): Promise<CalendarEventItem> => {
-    const response = await apiClient.post<CalendarEventItem>('/calendar/events', payload);
+    const response = await apiClient.post<CalendarEventItem>('/api/v1/calendar/events', payload);
     return response.data;
   },
 
@@ -44,7 +44,7 @@ export const calendarApi = {
    * Retrieve a specific calendar event.
    */
   getEvent: async (eventId: string): Promise<CalendarEventItem> => {
-    const response = await apiClient.get<CalendarEventItem>(`/calendar/events/${eventId}`);
+    const response = await apiClient.get<CalendarEventItem>(`/api/v1/calendar/events/${eventId}`);
     return response.data;
   },
 
@@ -52,7 +52,7 @@ export const calendarApi = {
    * Update fields of an existing calendar event.
    */
   updateEvent: async (eventId: string, payload: CalendarEventUpdatePayload): Promise<CalendarEventItem> => {
-    const response = await apiClient.put<CalendarEventItem>(`/calendar/events/${eventId}`, payload);
+    const response = await apiClient.put<CalendarEventItem>(`/api/v1/calendar/events/${eventId}`, payload);
     return response.data;
   },
 
@@ -60,14 +60,14 @@ export const calendarApi = {
    * Delete a calendar event.
    */
   deleteEvent: async (eventId: string): Promise<void> => {
-    await apiClient.delete(`/calendar/events/${eventId}`);
+    await apiClient.delete(`/api/v1/calendar/events/${eventId}`);
   },
 
   /**
    * Schedule a task into a calendar time block.
    */
   scheduleTask: async (payload: ScheduleTaskPayload): Promise<CalendarEventItem> => {
-    const response = await apiClient.post<CalendarEventItem>('/calendar/events/schedule-task', payload);
+    const response = await apiClient.post<CalendarEventItem>('/api/v1/calendar/events/schedule-task', payload);
     return response.data;
   },
 };

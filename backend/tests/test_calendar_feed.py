@@ -451,3 +451,46 @@ def test_feed_date_range_and_timezone_validation(client: TestClient, auth_header
     )
     assert res4.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
     assert "Invalid IANA timezone" in res4.json()["detail"]
+
+
+def test_calendar_feed_timezone_alias_normalization_and_boundaries(client, auth_headers_a):
+    """Verify legacy Asia/Calcutta alias is normalized to Asia/Kolkata and preserves boundaries."""
+    # Create a timed event on 2026-11-05 in IST (+05:30)
+    ev_resp = client.post(
+        "/api/v1/calendar/events",
+        json={
+            "title": "IST Timed Event",
+            "is_all_day": False,
+            "start_at": "2026-11-05T09:00:00+05:30",
+            "end_at": "2026-11-05T10:00:00+05:30",
+            "timezone": "Asia/Calcutta",
+        },
+        headers=auth_headers_a,
+    )
+    assert ev_resp.status_code == status.HTTP_201_CREATED
+    assert ev_resp.json()["timezone"] == "Asia/Kolkata"
+
+    # Query feed with Asia/Calcutta (normalized to Asia/Kolkata)
+    res_calcutta = client.get(
+        "/api/v1/calendar/feed?start=2026-11-04T18:30:00Z&end=2026-11-05T18:30:00Z&timezone=Asia/Calcutta",
+        headers=auth_headers_a,
+    )
+    assert res_calcutta.status_code == status.HTTP_200_OK
+    data_calcutta = res_calcutta.json()
+    assert data_calcutta["timezone"] == "Asia/Kolkata"
+    assert any(item["title"] == "IST Timed Event" for item in data_calcutta["items"])
+
+    # Query feed with canonical Asia/Kolkata
+    res_kolkata = client.get(
+        "/api/v1/calendar/feed?start=2026-11-04T18:30:00Z&end=2026-11-05T18:30:00Z&timezone=Asia/Kolkata",
+        headers=auth_headers_a,
+    )
+    assert res_kolkata.status_code == status.HTTP_200_OK
+    assert res_kolkata.json()["timezone"] == "Asia/Kolkata"
+
+    # Invalid timezone still rejected with 422
+    res_invalid = client.get(
+        "/api/v1/calendar/feed?start=2026-11-04T18:30:00Z&end=2026-11-05T18:30:00Z&timezone=Invalid/Timezone",
+        headers=auth_headers_a,
+    )
+    assert res_invalid.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY

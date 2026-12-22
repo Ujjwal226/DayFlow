@@ -192,77 +192,77 @@ export interface InsightsDashboardData {
 export const integrationsApi = {
   // Google Calendar
   getGoogleAuthUrl: async (): Promise<GoogleAuthUrlResponse> => {
-    const res = await apiClient.get('/integrations/google/auth-url');
+    const res = await apiClient.get('/api/v1/integrations/google/auth-url');
     return res.data;
   },
   submitGoogleCallback: async (code: string, state: string): Promise<GoogleCalendarConnection> => {
-    const res = await apiClient.post('/integrations/google/callback', { code, state });
+    const res = await apiClient.post('/api/v1/integrations/google/callback', { code, state });
     return res.data;
   },
   getGoogleConnection: async (): Promise<GoogleCalendarConnection | null> => {
-    const res = await apiClient.get('/integrations/google/connection');
+    const res = await apiClient.get('/api/v1/integrations/google/connection');
     return res.data;
   },
   listGoogleCalendars: async (): Promise<GoogleCalendarItem[]> => {
-    const res = await apiClient.get('/integrations/google/calendars');
+    const res = await apiClient.get('/api/v1/integrations/google/calendars');
     return res.data;
   },
   selectGoogleCalendar: async (calendar_id: string, calendar_name?: string): Promise<GoogleCalendarConnection> => {
-    const res = await apiClient.post('/integrations/google/select-calendar', { calendar_id, calendar_name });
+    const res = await apiClient.post('/api/v1/integrations/google/select-calendar', { calendar_id, calendar_name });
     return res.data;
   },
   syncGoogleCalendar: async (): Promise<GoogleSyncResult> => {
-    const res = await apiClient.post('/integrations/google/sync');
+    const res = await apiClient.post('/api/v1/integrations/google/sync');
     return res.data;
   },
   disconnectGoogleCalendar: async (): Promise<void> => {
-    await apiClient.delete('/integrations/google/disconnect');
+    await apiClient.delete('/api/v1/integrations/google/disconnect');
   },
   listGoogleConflicts: async (status = 'PENDING'): Promise<GoogleCalendarConflict[]> => {
-    const res = await apiClient.get('/integrations/google/conflicts', { params: { status } });
+    const res = await apiClient.get('/api/v1/integrations/google/conflicts', { params: { status } });
     return res.data;
   },
   resolveGoogleConflict: async (conflictId: string, resolution: string, mergedData?: Record<string, unknown>): Promise<void> => {
-    await apiClient.post(`/integrations/google/conflicts/${conflictId}/resolve`, { resolution, merged_data: mergedData });
+    await apiClient.post(`/api/v1/integrations/google/conflicts/${conflictId}/resolve`, { resolution, merged_data: mergedData });
   },
 
   // Email Deliveries
   getEmailDeliveries: async (limit = 50): Promise<EmailDeliveryRecord[]> => {
-    const res = await apiClient.get('/integrations/email/deliveries', { params: { limit } });
+    const res = await apiClient.get('/api/v1/integrations/email/deliveries', { params: { limit } });
     return res.data;
   },
   sendTestEmail: async (recipient_email: string, subject?: string, body?: string): Promise<{ success: boolean; message: string; provider: string }> => {
-    const res = await apiClient.post('/integrations/email/test', { recipient_email, subject, body });
+    const res = await apiClient.post('/api/v1/integrations/email/test', { recipient_email, subject, body });
     return res.data;
   },
 
   // Automations
   getAutomationRules: async (): Promise<AutomationRule[]> => {
-    const res = await apiClient.get('/integrations/automations');
+    const res = await apiClient.get('/api/v1/integrations/automations');
     return res.data;
   },
   createAutomationRule: async (rule: Partial<AutomationRule>): Promise<AutomationRule> => {
-    const res = await apiClient.post('/integrations/automations', rule);
+    const res = await apiClient.post('/api/v1/integrations/automations', rule);
     return res.data;
   },
   updateAutomationRule: async (id: string, rule: Partial<AutomationRule>): Promise<AutomationRule> => {
-    const res = await apiClient.patch(`/integrations/automations/${id}`, rule);
+    const res = await apiClient.patch(`/api/v1/integrations/automations/${id}`, rule);
     return res.data;
   },
   deleteAutomationRule: async (id: string): Promise<void> => {
-    await apiClient.delete(`/integrations/automations/${id}`);
+    await apiClient.delete(`/api/v1/integrations/automations/${id}`);
   },
   getAutomationExecutions: async (limit = 50): Promise<AutomationExecution[]> => {
-    const res = await apiClient.get('/integrations/automations/executions', { params: { limit } });
+    const res = await apiClient.get('/api/v1/integrations/automations/executions', { params: { limit } });
     return res.data;
   },
 
   // Insights & Intelligence
   getInsightsDashboard: async (): Promise<InsightsDashboardData> => {
-    const res = await apiClient.get('/integrations/insights/dashboard');
+    const res = await apiClient.get('/api/v1/integrations/insights/dashboard');
     return res.data;
   },
   dismissRecommendation: async (id: string): Promise<void> => {
-    await apiClient.post(`/integrations/insights/recommendations/${id}/dismiss`);
+    await apiClient.post(`/api/v1/integrations/insights/recommendations/${id}/dismiss`);
   },
 };

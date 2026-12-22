@@ -52,7 +52,7 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
     }
 
     const calculateRemaining = () => {
-      const session = activeSession.session;
+      const session = activeSession;
       const planned = session.planned_duration_seconds;
       const accumulated = session.accumulated_pause_seconds;
       const started = new Date(session.started_at).getTime();
@@ -76,7 +76,7 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
 
     calculateRemaining();
 
-    if (activeSession.session.status === 'ACTIVE') {
+    if (activeSession.status === 'ACTIVE') {
       const interval = setInterval(calculateRemaining, 1000);
       return () => clearInterval(interval);
     }
@@ -89,11 +89,11 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
   };
 
   const isSessionActive = !!activeSession;
-  const currentStatus = activeSession?.session.status;
-  const currentType = activeSession?.session.session_type ?? targetType;
+  const currentStatus = activeSession?.status;
+  const currentType = activeSession?.session_type ?? targetType;
 
   // Calculate circular progress percentage
-  const totalPlanned = activeSession ? activeSession.session.planned_duration_seconds : defaultDurations[targetType];
+  const totalPlanned = activeSession ? activeSession.planned_duration_seconds : defaultDurations[targetType];
   const progressPercent = Math.min(100, Math.max(0, ((totalPlanned - displaySeconds) / totalPlanned) * 100));
 
   const handleStartSession = async (type: FocusSessionType) => {
@@ -200,9 +200,9 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
         <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1.5 uppercase tracking-wider">
           Associated Task (Optional)
         </label>
-        {isSessionActive && activeSession.session.task_title ? (
+        {isSessionActive && activeSession.task_title ? (
           <div className="px-3 py-2 bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 rounded-lg text-sm font-medium text-indigo-700 dark:text-indigo-300 truncate">
-            {activeSession.session.task_title}
+            {activeSession.task_title}
           </div>
         ) : (
           <select

@@ -11,6 +11,7 @@ import {
   ScheduleTaskPayload,
 } from '../types/calendar';
 import { CalendarToolbar } from '../components/calendar/CalendarToolbar';
+import { getLocalTimezone } from '../utils/timezone';
 import { MonthView } from '../components/calendar/MonthView';
 import { WeekView } from '../components/calendar/WeekView';
 import { DayView } from '../components/calendar/DayView';
@@ -108,7 +109,7 @@ export const CalendarPage: React.FC = () => {
     setError(null);
 
     const { start, end } = calculateVisibleRange();
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    const tz = getLocalTimezone();
 
     try {
       const response = await calendarApi.getFeed({
@@ -125,7 +126,7 @@ export const CalendarPage: React.FC = () => {
       });
 
       if (currentReqId === requestIdRef.current) {
-        setItems(response.items);
+        setItems(Array.isArray(response?.items) ? response.items : []);
       }
     } catch {
       if (currentReqId === requestIdRef.current) {

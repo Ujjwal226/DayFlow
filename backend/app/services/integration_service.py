@@ -1098,14 +1098,14 @@ class IntelligenceService:
 
         # Goals and Velocity
         goals = self.db.execute(select(Goal).where(Goal.user_id == user_id)).scalars().all()
-        active_goals = [g for g in goals if g.status in (GoalStatus.ACTIVE, "IN_PROGRESS", GoalStatus.IN_PROGRESS)]
+        active_goals = [g for g in goals if g.status in (GoalStatus.NOT_STARTED, GoalStatus.IN_PROGRESS, "IN_PROGRESS")]
         active_goals_count = len(active_goals)
-        avg_goal_progress = round(sum(float(g.current_progress or g.progress_percentage or 0) for g in active_goals) / active_goals_count, 1) if active_goals_count > 0 else 0.0
+        avg_goal_progress = round(sum(float(g.progress_percentage or 0) for g in active_goals) / active_goals_count, 1) if active_goals_count > 0 else 0.0
 
         goal_velocities = []
         for g in active_goals:
             # Calculate historical progress points per week from creation or start_date
-            prog = float(g.current_progress or g.progress_percentage or 0)
+            prog = float(g.progress_percentage or 0)
             created_d = g.created_at.date() if g.created_at else now.date()
             days_active = max(1, (now.date() - created_d).days)
             weeks_active = days_active / 7.0

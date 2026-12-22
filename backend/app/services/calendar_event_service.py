@@ -399,10 +399,12 @@ class CalendarEventService:
             )
 
         # Validate IANA timezone if specified
-        tz_str = requested_tz_name.strip() if requested_tz_name else "UTC"
+        from app.core.timezone import parse_iana_timezone
+
         try:
-            user_tz = zoneinfo.ZoneInfo(tz_str)
+            tz_str, user_tz = parse_iana_timezone(requested_tz_name)
         except Exception:
+            tz_str = requested_tz_name.strip() if requested_tz_name else "UTC"
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=f"Invalid IANA timezone identifier: '{tz_str}'",

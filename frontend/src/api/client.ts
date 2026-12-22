@@ -1,7 +1,13 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { TokenResponse } from '../types/auth';
 
-const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+const rawApiBaseUrl = import.meta.env.VITE_API_BASE_URL;
+const apiBaseUrl =
+  rawApiBaseUrl !== undefined
+    ? rawApiBaseUrl.replace(/\/+$/, '')
+    : import.meta.env.DEV
+      ? 'http://localhost:8000'
+      : '';
 
 // In-memory token management
 let inMemoryAccessToken: string | null = null;

@@ -310,25 +310,36 @@ def test_full_application_route_rate_limit_coverage():
     unprotected = []
     total = 0
 
-    # Inspect all registered APIRoute instances directly from public app.routes
-    for r in app.routes:
-        if isinstance(r, APIRoute):
-            total += 1
-            path = r.path
-            deps = [str(d.dependency) for d in r.dependencies]
+    def _collect_routes(routes, prefix: str = "", inherited_deps=None):
+        inherited = list(inherited_deps or [])
+        collected = []
+        for r in routes:
+            if isinstance(r, APIRoute):
+                collected.append((prefix + r.path, r.methods, inherited + list(r.dependencies)))
+            elif hasattr(r, "original_router"):
+                ctx = getattr(r, "include_context", None)
+                sub_prefix = prefix + (getattr(ctx, "prefix", "") or "")
+                sub_deps = inherited + list(getattr(ctx, "dependencies", None) or [])
+                collected.extend(_collect_routes(r.original_router.routes, sub_prefix, sub_deps))
+        return collected
 
-            # 1. Root and Health endpoints are exempt
-            if path == "/" or path.startswith("/api/v1/health"):
-                continue
+    # Inspect all registered APIRoute instances (including lazy _IncludedRouter mounts in FastAPI 0.165+)
+    for path, methods, route_deps in _collect_routes(app.routes):
+        total += 1
+        deps = [str(d.dependency) for d in route_deps]
 
-            # 2. Auth routes have dedicated endpoint/service protections
-            if path.startswith("/api/v1/auth"):
-                continue
+        # 1. Root and Health endpoints are exempt
+        if path == "/" or path.startswith("/api/v1/health"):
+            continue
 
-            # 3. All other routes must have a rate limiter dependency
-            has_limiter = any("rate_limit" in d for d in deps)
-            if not has_limiter:
-                unprotected.append((path, r.methods))
+        # 2. Auth routes have dedicated endpoint/service protections
+        if path.startswith("/api/v1/auth"):
+            continue
+
+        # 3. All other routes must have a rate limiter dependency
+        has_limiter = any("rate_limit" in d for d in deps)
+        if not has_limiter:
+            unprotected.append((path, methods))
 
     assert len(unprotected) == 0, f"Found {len(unprotected)} unprotected routes: {unprotected}"
     assert total >= 186, f"Expected at least 186 routes, found {total}"

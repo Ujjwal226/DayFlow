@@ -20,8 +20,8 @@ export const ActivityTimeline: React.FC<ActivityTimelineProps> = ({ taskId }) =>
     setError(null);
     try {
       const data = await activityLogsApi.getTaskActivityTimeline(taskId, page, 10);
-      setLogs(data.items);
-      setTotalPages(data.total_pages);
+      setLogs(Array.isArray(data?.items) ? data.items : []);
+      setTotalPages(typeof data?.total_pages === 'number' ? data.total_pages : 0);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to load task history.';
       setError(msg);

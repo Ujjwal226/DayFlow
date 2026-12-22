@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { getLocalTimezone } from '../../utils/timezone';
 import { ScheduleTaskPayload } from '../../types/calendar';
 import { tasksApi } from '../../api/tasks';
 import { Task } from '../../types/task';
@@ -97,7 +98,7 @@ export const TaskSchedulingModal: React.FC<TaskSchedulingModalProps> = ({
 
     setIsSubmitting(true);
     try {
-      const userTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+      const userTz = getLocalTimezone();
       await onSchedule({
         task_id: selectedTask.id,
         start_at: startDt.toISOString(),

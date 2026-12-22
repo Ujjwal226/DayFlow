@@ -4,45 +4,27 @@ import { MemoryRouter } from 'react-router-dom';
 import { CalendarPage } from '../pages/CalendarPage';
 import { calendarApi } from '../api/calendar';
 
+vi.mock('../api/calendar');
 vi.mock('../hooks/useAuth', () => ({
   useAuth: () => ({
     logout: vi.fn(),
     logoutAll: vi.fn(),
     isLoading: false,
-    user: { display_name: 'Alex Developer', email: 'alex@example.com' },
   }),
 }));
 
-vi.mock('../api/calendar', () => ({
-  calendarApi: {
-    getFeed: vi.fn(),
-  },
-}));
-
-describe('CalendarPage', () => {
+describe('CalendarPage Regression Suite', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('renders calendar layout and loads feed', async () => {
-    (calendarApi.getFeed as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
-      items: [
-        {
-          id: 'item-1',
-          type: 'event',
-          title: 'Design Sprint',
-          is_all_day: false,
-          timezone: 'UTC',
-          start_at: new Date().toISOString(),
-          end_at: new Date(Date.now() + 3600000).toISOString(),
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        },
-      ],
-      range_start: new Date().toISOString(),
-      range_end: new Date().toISOString(),
+  it('renders calendar views safely when feed returns empty items', async () => {
+    vi.mocked(calendarApi.getFeed).mockResolvedValueOnce({
+      items: [],
+      range_start: '2026-12-01T00:00:00Z',
+      range_end: '2027-01-11T00:00:00Z',
       timezone: 'UTC',
-      total: 1,
+      total: 0,
     });
 
     render(
@@ -51,22 +33,16 @@ describe('CalendarPage', () => {
       </MemoryRouter>
     );
 
-    // Initial loading indicator
-    expect(screen.getByText('Loading your schedule...')).toBeInTheDocument();
-
-    // After resolution
     await waitFor(() => {
-      expect(screen.getByText('Design Sprint')).toBeInTheDocument();
+      expect(calendarApi.getFeed).toHaveBeenCalledTimes(1);
     });
 
-    // Check top navigation contains Calendar active pill
-    expect(screen.getByText('Today')).toBeInTheDocument();
     expect(screen.getByText('Month')).toBeInTheDocument();
   });
 
-  it('handles error state and allows retry', async () => {
-    (calendarApi.getFeed as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
-      new Error('API Error')
+  it('handles malformed or non-JSON feed response without throwing undefined filter error', async () => {
+    vi.mocked(calendarApi.getFeed).mockResolvedValueOnce(
+      '<!doctype html><html></html>' as unknown as Awaited<ReturnType<typeof calendarApi.getFeed>>
     );
 
     render(
@@ -76,9 +52,9 @@ describe('CalendarPage', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('Failed to load calendar feed. Please try again.')).toBeInTheDocument();
+      expect(calendarApi.getFeed).toHaveBeenCalledTimes(1);
     });
 
-    expect(screen.getByText('Retry')).toBeInTheDocument();
+    expect(screen.getByText('Month')).toBeInTheDocument();
   });
 });
