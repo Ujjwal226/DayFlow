@@ -35,3 +35,16 @@ Thumbs.db
 
 # Vite cache
 frontend/.vite/
+
+# Private keys and certificates
+*.pem
+*.key
+
+# Local databases
+*.sqlite
+*.sqlite3
+*.sqlite-*
+
+# Database backups
+*.dump
+*.sql.gz

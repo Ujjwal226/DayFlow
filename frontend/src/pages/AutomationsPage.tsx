@@ -1,11 +1,9 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Link } from 'react-router-dom';
 import {
   Sliders,
   Plus,
   Trash2,
   Sparkles,
-  ArrowLeft,
   X,
   History,
   Layers,
@@ -233,20 +231,16 @@ export const AutomationsPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      <header className="border-b border-slate-800 bg-slate-900/60 backdrop-blur px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <Link
-            to="/dashboard"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
-            title="Back to Dashboard"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </Link>
-          <h1 className="text-xl font-bold text-white flex items-center gap-2">
-            <Sliders className="w-5 h-5 text-indigo-400" />
+    <div className="max-w-5xl mx-auto space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight flex items-center gap-2">
+            <Sliders className="w-6 h-6 text-primary" />
             <span>Workflow Automation Engine</span>
           </h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            Create event-driven rules, presets, and inspect automation execution history.
+          </p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -256,15 +250,15 @@ export const AutomationsPage: React.FC = () => {
               setUseConditionGroup(false);
               setShowModal(true);
             }}
-            className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-sm font-medium transition flex items-center gap-1.5 shadow-sm"
+            className="px-4 py-2 bg-primary hover:bg-primary-hover text-primary-foreground rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 shadow-sm"
           >
             <Plus className="w-4 h-4" />
             <span>Create Rule</span>
           </button>
         </div>
-      </header>
+      </div>
 
-      <main className="flex-1 max-w-5xl w-full mx-auto p-6 space-y-6">
+      <div className="space-y-6">
         {/* Predefined Templates */}
         <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-sm">
           <h2 className="text-sm font-semibold text-white flex items-center gap-2 mb-3">
@@ -708,7 +702,7 @@ export const AutomationsPage: React.FC = () => {
             </div>
           </div>
         )}
-      </main>
+      </div>
     </div>
   );
 };

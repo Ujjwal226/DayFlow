@@ -47,15 +47,15 @@ def _clear_refresh_cookie(response: Response) -> None:
 
 @router.post(
     "/register",
-    response_model=UserResponse,
-    status_code=status.HTTP_201_CREATED,
+    response_model=MessageResponse,
+    status_code=status.HTTP_202_ACCEPTED,
     summary="Register new user account",
     dependencies=[Depends(rate_limit_anonymous(action="auth_register", max_requests=10, window_minutes=15))],
 )
 def register(
     payload: UserRegisterRequest,
     db: Session = Depends(get_db),
-) -> UserResponse:
+) -> MessageResponse:
     auth_service = AuthService(db)
     return auth_service.register(payload)
 
@@ -143,7 +143,10 @@ def login(
     response_model=TokenResponse,
     status_code=status.HTTP_200_OK,
     summary="Rotate refresh token and issue new access token",
-    dependencies=[Depends(validate_csrf_origin)],
+    dependencies=[
+        Depends(validate_csrf_origin),
+        Depends(rate_limit_anonymous(action="auth_refresh", max_requests=30, window_minutes=15)),
+    ],
 )
 def refresh_token(
     response: Response,

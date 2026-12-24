@@ -7,7 +7,6 @@ import {
   DollarSign,
   AlertTriangle,
   Lightbulb,
-  ArrowLeft,
   X,
   Calendar,
   Zap,
@@ -43,9 +42,9 @@ export const InsightsPage: React.FC = () => {
       setData((prev: InsightsDashboardData | null) =>
         prev
           ? {
-              ...prev,
-              recommendations: prev.recommendations.filter((r) => r.id !== id),
-            }
+            ...prev,
+            recommendations: prev.recommendations.filter((r) => r.id !== id),
+          }
           : prev
       );
     } catch {
@@ -54,65 +53,61 @@ export const InsightsPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      <header className="border-b border-slate-800 bg-slate-900/60 backdrop-blur px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <Link
-            to="/dashboard"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
-            title="Back to Dashboard"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </Link>
-          <h1 className="text-xl font-bold text-white flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-indigo-400" />
-            <span>Productivity & Financial Intelligence</span>
+    <div className="max-w-6xl mx-auto space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight flex items-center gap-2">
+            <Sparkles className="w-6 h-6 text-primary" />
+            <span>Productivity &amp; Financial Intelligence</span>
           </h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            Explainable productivity, workload, and financial insights from your workspace data.
+          </p>
         </div>
 
         <div className="flex items-center gap-2">
           <Link
             to="/automations"
-            className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-sm font-medium transition"
+            className="px-3 py-1.5 bg-card border border-border hover:bg-muted text-foreground rounded-lg text-xs font-medium transition-colors"
           >
             Automations
           </Link>
           <Link
             to="/settings/integrations"
-            className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-sm font-medium transition"
+            className="px-3 py-1.5 bg-card border border-border hover:bg-muted text-foreground rounded-lg text-xs font-medium transition-colors"
           >
             Integration Settings
           </Link>
         </div>
-      </header>
+      </div>
 
-      <main className="flex-1 max-w-6xl w-full mx-auto p-6 space-y-6">
+      <div className="space-y-6">
         {loading ? (
-          <div className="text-center py-20 text-slate-500 text-sm">Computing explainable intelligence metrics...</div>
+          <div className="text-center py-20 text-muted-foreground text-sm">Computing explainable intelligence metrics...</div>
         ) : !data ? (
-          <div className="text-center py-20 text-slate-500 text-sm">Unable to load insights at this time.</div>
+          <div className="text-center py-20 text-muted-foreground text-sm">Unable to load insights at this time.</div>
         ) : (
           <>
             {/* KPI Overview Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
-                <div className="flex items-center justify-between text-xs text-slate-400 mb-1">
+              <div className="bg-card border border-border rounded-xl p-4 shadow-sm">
+                <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
                   <span>Task Completion Rate</span>
-                  <TrendingUp className="w-4 h-4 text-emerald-400" />
+                  <TrendingUp className="w-4 h-4 text-success" />
                 </div>
-                <div className="text-2xl font-bold text-white">{data.productivity.completion_rate}%</div>
-                <div className="text-xs text-slate-500 mt-1">
+                <div className="text-2xl font-bold text-foreground">{data.productivity.completion_rate}%</div>
+                <div className="text-xs text-muted-foreground mt-1">
                   {data.productivity.total_completed} of {data.productivity.total_created} completed
                 </div>
               </div>
 
-              <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
-                <div className="flex items-center justify-between text-xs text-slate-400 mb-1">
+              <div className="bg-card border border-border rounded-xl p-4 shadow-sm">
+                <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
                   <span>Overdue Tasks</span>
-                  <AlertTriangle className="w-4 h-4 text-amber-400" />
+                  <AlertTriangle className="w-4 h-4 text-warning" />
                 </div>
-                <div className="text-2xl font-bold text-white">{data.productivity.overdue_count}</div>
-                <div className="text-xs text-slate-500 mt-1">
+                <div className="text-2xl font-bold text-foreground">{data.productivity.overdue_count}</div>
+                <div className="text-xs text-muted-foreground mt-1">
                   {data.productivity.overdue_rate}% of tasks currently overdue
                 </div>
               </div>
@@ -161,13 +156,12 @@ export const InsightsPage: React.FC = () => {
                   {data.productivity.calendar_workload_daily.map((day) => (
                     <div
                       key={day.date}
-                      className={`p-3 rounded-lg border text-center transition ${
-                        day.overlapping_event_count > 0
-                          ? 'bg-amber-500/10 border-amber-500/30'
-                          : day.scheduled_minutes > 300
+                      className={`p-3 rounded-lg border text-center transition ${day.overlapping_event_count > 0
+                        ? 'bg-amber-500/10 border-amber-500/30'
+                        : day.scheduled_minutes > 300
                           ? 'bg-indigo-500/10 border-indigo-500/30'
                           : 'bg-slate-950 border-slate-800'
-                      }`}
+                        }`}
                     >
                       <div className="text-[11px] text-slate-400 font-medium">{day.date}</div>
                       <div className="text-lg font-bold text-white mt-1">
@@ -285,11 +279,10 @@ export const InsightsPage: React.FC = () => {
                       <div>
                         <div className="flex items-center gap-2 mb-1">
                           <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-semibold tracking-wider uppercase ${
-                              rec.priority === 'HIGH'
-                                ? 'bg-red-500/10 text-red-400 border border-red-500/20'
-                                : 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20'
-                            }`}
+                            className={`px-2 py-0.5 rounded text-[10px] font-semibold tracking-wider uppercase ${rec.priority === 'HIGH'
+                              ? 'bg-red-500/10 text-red-400 border border-red-500/20'
+                              : 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20'
+                              }`}
                           >
                             {rec.priority}
                           </span>
@@ -330,11 +323,10 @@ export const InsightsPage: React.FC = () => {
                       <div className="flex items-center justify-between border-b border-slate-800 pb-2">
                         <span className="font-bold text-white text-sm">{fin.currency} Portfolio Insights</span>
                         <span
-                          className={`text-xs font-medium px-2 py-0.5 rounded ${
-                            fin.spending_change_pct > 15
-                              ? 'bg-amber-500/10 text-amber-400'
-                              : 'bg-emerald-500/10 text-emerald-400'
-                          }`}
+                          className={`text-xs font-medium px-2 py-0.5 rounded ${fin.spending_change_pct > 15
+                            ? 'bg-amber-500/10 text-amber-400'
+                            : 'bg-emerald-500/10 text-emerald-400'
+                            }`}
                         >
                           {fin.spending_change_pct >= 0 ? '+' : ''}
                           {fin.spending_change_pct}% MoM
@@ -374,7 +366,7 @@ export const InsightsPage: React.FC = () => {
             )}
           </>
         )}
-      </main>
+      </div>
     </div>
   );
 };

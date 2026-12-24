@@ -215,7 +215,7 @@ describe('Session Restoration, Protection & Logout Flows', () => {
       expect(screen.getByText('Protected Dashboard')).toBeInTheDocument();
     });
 
-    const logoutBtn = screen.getByRole('button', { name: /sign out$/i });
+    const logoutBtn = screen.getAllByRole('button', { name: /sign out$/i })[0];
     logoutBtn.click();
 
     await waitFor(() => {

@@ -61,9 +61,11 @@ def create_access_token(
     payload: Dict[str, Any] = {
         "sub": str(user_id),
         "jti": str(uuid.uuid4()),
-        "iat": int(now.timestamp()),
+        "iat": now.timestamp(),
         "exp": int(expire.timestamp()),
         "type": "access",
+        "iss": settings.JWT_ISSUER,
+        "aud": settings.JWT_AUDIENCE,
     }
     if extra_claims:
         payload.update(extra_claims)
@@ -83,7 +85,9 @@ def decode_access_token(token: str) -> Dict[str, Any]:
             token,
             settings.SECRET_KEY,
             algorithms=[settings.JWT_ALGORITHM],
-            options={"require": ["exp", "iat", "sub", "jti", "type"]},
+            issuer=settings.JWT_ISSUER,
+            audience=settings.JWT_AUDIENCE,
+            options={"require": ["exp", "iat", "sub", "jti", "type", "iss", "aud"]},
         )
     except jwt.ExpiredSignatureError:
         raise ValueError("Token has expired")

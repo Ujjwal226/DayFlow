@@ -10,7 +10,6 @@ import {
   Send,
   Sliders,
   Sparkles,
-  ArrowLeft,
 } from 'lucide-react';
 import {
   integrationsApi,
@@ -171,42 +170,38 @@ export const IntegrationSettingsPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      <header className="border-b border-slate-800 bg-slate-900/60 backdrop-blur px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <Link
-            to="/dashboard"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
-            title="Back to Dashboard"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </Link>
-          <h1 className="text-xl font-bold text-white flex items-center gap-2">
-            <span>Integration & Reliability Settings</span>
+    <div className="max-w-5xl mx-auto space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight">
+            Integration &amp; Reliability Settings
           </h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            Connect Google Calendar, inspect sync conflicts, and verify email delivery.
+          </p>
         </div>
 
         <div className="flex items-center gap-2">
           <Link
             to="/automations"
-            className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-sm font-medium transition flex items-center gap-1.5"
+            className="px-3 py-1.5 bg-card border border-border hover:bg-muted text-foreground rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5"
           >
-            <Sliders className="w-4 h-4 text-indigo-400" />
+            <Sliders className="w-4 h-4 text-primary" />
             <span>Automations</span>
           </Link>
           <Link
             to="/insights"
-            className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-sm font-medium transition flex items-center gap-1.5"
+            className="px-3 py-1.5 bg-primary hover:bg-primary-hover text-primary-foreground rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5"
           >
             <Sparkles className="w-4 h-4" />
-            <span>Intelligence & Insights</span>
+            <span>Intelligence &amp; Insights</span>
           </Link>
         </div>
-      </header>
+      </div>
 
-      <main className="flex-1 max-w-5xl w-full mx-auto p-6 space-y-8">
+      <div className="space-y-8">
         {/* Google Calendar Integration Section */}
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-sm">
+        <div className="bg-card border border-border rounded-xl p-6 shadow-sm">
           <div className="flex items-start justify-between">
             <div className="flex items-center gap-3">
               <div className="p-3 bg-blue-500/10 text-blue-400 rounded-xl border border-blue-500/20">
@@ -456,7 +451,7 @@ export const IntegrationSettingsPage: React.FC = () => {
             )}
           </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 };

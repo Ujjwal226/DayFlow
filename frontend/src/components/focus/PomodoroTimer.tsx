@@ -112,11 +112,10 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
             setTargetType('FOCUS');
             setDisplaySeconds(defaultDurations.FOCUS);
           }}
-          className={`px-5 py-2 rounded-lg text-sm font-semibold transition-all ${
-            currentType === 'FOCUS'
-              ? 'bg-white dark:bg-gray-800 text-indigo-600 dark:text-indigo-400 shadow-sm'
-              : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-          } ${isSessionActive ? 'cursor-not-allowed opacity-80' : ''}`}
+          className={`px-5 py-2 rounded-lg text-sm font-semibold transition-all ${currentType === 'FOCUS'
+            ? 'bg-white dark:bg-gray-800 text-indigo-600 dark:text-indigo-400 shadow-sm'
+            : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
+            } ${isSessionActive ? 'cursor-not-allowed opacity-80' : ''}`}
         >
           Focus
         </button>
@@ -126,11 +125,10 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
             setTargetType('SHORT_BREAK');
             setDisplaySeconds(defaultDurations.SHORT_BREAK);
           }}
-          className={`px-5 py-2 rounded-lg text-sm font-semibold transition-all ${
-            currentType === 'SHORT_BREAK'
-              ? 'bg-white dark:bg-gray-800 text-emerald-600 dark:text-emerald-400 shadow-sm'
-              : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-          } ${isSessionActive ? 'cursor-not-allowed opacity-80' : ''}`}
+          className={`px-5 py-2 rounded-lg text-sm font-semibold transition-all ${currentType === 'SHORT_BREAK'
+            ? 'bg-white dark:bg-gray-800 text-emerald-600 dark:text-emerald-400 shadow-sm'
+            : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
+            } ${isSessionActive ? 'cursor-not-allowed opacity-80' : ''}`}
         >
           Short Break
         </button>
@@ -140,11 +138,10 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
             setTargetType('LONG_BREAK');
             setDisplaySeconds(defaultDurations.LONG_BREAK);
           }}
-          className={`px-5 py-2 rounded-lg text-sm font-semibold transition-all ${
-            currentType === 'LONG_BREAK'
-              ? 'bg-white dark:bg-gray-800 text-blue-600 dark:text-blue-400 shadow-sm'
-              : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-          } ${isSessionActive ? 'cursor-not-allowed opacity-80' : ''}`}
+          className={`px-5 py-2 rounded-lg text-sm font-semibold transition-all ${currentType === 'LONG_BREAK'
+            ? 'bg-white dark:bg-gray-800 text-blue-600 dark:text-blue-400 shadow-sm'
+            : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
+            } ${isSessionActive ? 'cursor-not-allowed opacity-80' : ''}`}
         >
           Long Break
         </button>
@@ -167,13 +164,12 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
             cx="50"
             cy="50"
             r="44"
-            className={`transition-all duration-500 stroke-current ${
-              currentType === 'FOCUS'
-                ? 'text-indigo-600 dark:text-indigo-500'
-                : currentType === 'SHORT_BREAK'
+            className={`transition-all duration-500 stroke-current ${currentType === 'FOCUS'
+              ? 'text-indigo-600 dark:text-indigo-500'
+              : currentType === 'SHORT_BREAK'
                 ? 'text-emerald-500 dark:text-emerald-400'
                 : 'text-blue-500 dark:text-blue-400'
-            }`}
+              }`}
             strokeWidth="6"
             strokeDasharray={2 * Math.PI * 44}
             strokeDashoffset={2 * Math.PI * 44 * (1 - progressPercent / 100)}
@@ -230,7 +226,13 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
             className="flex items-center space-x-2 px-8 py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl shadow-md hover:shadow-lg transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 dark:focus:ring-offset-gray-800 disabled:opacity-50"
           >
             <Play className="w-5 h-5 fill-current" />
-            <span>Start Focus</span>
+            <span>
+              {targetType === 'SHORT_BREAK'
+                ? 'Start Short Break'
+                : targetType === 'LONG_BREAK'
+                  ? 'Start Long Break'
+                  : 'Start Focus'}
+            </span>
           </button>
         ) : (
           <>

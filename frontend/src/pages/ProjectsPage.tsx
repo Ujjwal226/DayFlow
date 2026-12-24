@@ -75,18 +75,18 @@ export const ProjectsPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+    <div className="space-y-6">
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Projects</h1>
-          <p className="text-sm text-gray-500 mt-1">
+          <h1 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight">Projects</h1>
+          <p className="text-sm text-muted-foreground mt-1">
             Organize tasks, monitor deadlines, and track milestones.
           </p>
         </div>
         <button
           onClick={handleOpenCreate}
-          className="inline-flex items-center justify-center px-4 py-2 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none"
+          className="inline-flex items-center justify-center px-4 py-2 rounded-lg shadow-sm text-xs font-medium text-primary-foreground bg-primary hover:bg-primary-hover transition-colors focus:outline-none"
         >
           + New Project
         </button>
@@ -107,7 +107,7 @@ export const ProjectsPage: React.FC = () => {
 
       {/* Error state */}
       {error && (
-        <div className="p-4 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+        <div className="p-4 bg-destructive/10 border border-destructive/20 rounded-xl text-sm text-destructive">
           {error}
         </div>
       )}
@@ -116,13 +116,13 @@ export const ProjectsPage: React.FC = () => {
       {isLoading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-pulse">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="h-44 bg-gray-100 rounded-xl border border-gray-200" />
+            <div key={i} className="h-44 bg-muted rounded-xl border border-border" />
           ))}
         </div>
       ) : projects.length === 0 ? (
         /* Empty State */
-        <div className="text-center py-12 bg-white rounded-xl border border-dashed border-gray-300 p-6">
-          <p className="text-gray-500 text-sm">
+        <div className="text-center py-12 bg-card rounded-xl border border-dashed border-border p-6">
+          <p className="text-muted-foreground text-sm">
             {isArchived
               ? 'No archived projects found.'
               : search || status || priority
@@ -132,7 +132,7 @@ export const ProjectsPage: React.FC = () => {
           {!isArchived && (
             <button
               onClick={handleOpenCreate}
-              className="mt-4 px-4 py-2 text-xs font-medium text-blue-600 border border-blue-600 rounded-lg hover:bg-blue-50"
+              className="mt-4 px-4 py-2 text-xs font-medium text-primary border border-primary rounded-lg hover:bg-primary/10 transition-colors"
             >
               Create Project
             </button>
@@ -156,22 +156,22 @@ export const ProjectsPage: React.FC = () => {
 
       {/* Pagination */}
       {totalPages > 1 && (
-        <div className="flex items-center justify-between border-t border-gray-200 pt-4">
-          <p className="text-xs text-gray-500">
+        <div className="flex items-center justify-between border-t border-border pt-4">
+          <p className="text-xs text-muted-foreground">
             Showing page {page} of {totalPages} ({total} total projects)
           </p>
           <div className="flex gap-2">
             <button
               disabled={page <= 1}
               onClick={() => setPage(page - 1)}
-              className="px-3 py-1 text-xs border rounded disabled:opacity-50 hover:bg-gray-50"
+              className="px-3 py-1 text-xs bg-card border border-border rounded-lg disabled:opacity-50 hover:bg-muted text-foreground transition-colors"
             >
               Previous
             </button>
             <button
               disabled={page >= totalPages}
               onClick={() => setPage(page + 1)}
-              className="px-3 py-1 text-xs border rounded disabled:opacity-50 hover:bg-gray-50"
+              className="px-3 py-1 text-xs bg-card border border-border rounded-lg disabled:opacity-50 hover:bg-muted text-foreground transition-colors"
             >
               Next
             </button>
@@ -181,9 +181,9 @@ export const ProjectsPage: React.FC = () => {
 
       {/* Project Form Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl relative animate-in fade-in">
-            <h2 className="text-lg font-bold text-gray-900 mb-4">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-background/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-card border border-border rounded-2xl max-w-lg w-full p-6 shadow-xl relative animate-in fade-in">
+            <h2 className="text-lg font-bold text-foreground mb-4">
               {editingProject ? 'Edit Project' : 'Create New Project'}
             </h2>
             <ProjectForm
@@ -198,22 +198,22 @@ export const ProjectsPage: React.FC = () => {
 
       {/* Delete Confirmation Modal */}
       {projectToDelete && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl max-w-md w-full p-6 shadow-xl space-y-4">
-            <h3 className="text-base font-bold text-gray-900">Delete Project?</h3>
-            <p className="text-sm text-gray-600">
+        <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-card border border-border rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+            <h3 className="text-base font-bold text-foreground">Delete Project?</h3>
+            <p className="text-sm text-muted-foreground">
               Are you sure you want to delete this project? Your associated tasks will be preserved and unassigned from the project.
             </p>
             <div className="flex justify-end gap-3 pt-2">
               <button
                 onClick={() => setProjectToDelete(null)}
-                className="px-4 py-2 text-xs font-medium text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50"
+                className="px-4 py-2 text-xs font-medium text-muted-foreground border border-border rounded-lg hover:bg-muted hover:text-foreground transition-colors"
               >
                 Cancel
               </button>
               <button
                 onClick={confirmDelete}
-                className="px-4 py-2 text-xs font-medium text-white bg-red-600 rounded-lg hover:bg-red-700"
+                className="px-4 py-2 text-xs font-medium text-destructive-foreground bg-destructive rounded-lg hover:bg-destructive/90 transition-colors"
               >
                 Delete Project
               </button>

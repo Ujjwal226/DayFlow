@@ -3,6 +3,109 @@
 @tailwind utilities;
 
 :root {
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+
+  /* Light Theme Semantic Tokens (RGB triplets for Tailwind alpha support) */
+  --background: 248 250 252;          /* #F8FAFC */
+  --foreground: 15 23 42;             /* #0F172A */
+  --card: 255 255 255;                /* #FFFFFF */
+  --card-foreground: 15 23 42;        /* #0F172A */
+  --popover: 255 255 255;             /* #FFFFFF */
+  --popover-foreground: 15 23 42;     /* #0F172A */
+
+  --primary: 124 58 237;              /* #7C3AED */
+  --primary-hover: 109 40 217;        /* #6D28D9 */
+  --primary-foreground: 255 255 255;  /* #FFFFFF */
+
+  --secondary: 241 245 249;           /* #F1F5F9 */
+  --secondary-foreground: 30 41 59;   /* #1E293B */
+
+  --muted: 241 245 249;               /* #F1F5F9 */
+  --muted-foreground: 71 85 105;      /* #475569 */
+
+  --accent: 237 233 254;              /* #EDE9FE */
+  --accent-foreground: 91 33 182;     /* #5B21B6 */
+
+  --border: 226 232 240;              /* #E2E8F0 */
+  --input: 255 255 255;               /* #FFFFFF */
+  --ring: 124 58 237;                 /* #7C3AED */
+
+  --success: 16 185 129;              /* #10B981 */
+  --success-foreground: 255 255 255;
+  --warning: 245 158 11;              /* #F59E0B */
+  --warning-foreground: 15 23 42;
+  --danger: 239 68 68;                /* #EF4444 */
+  --danger-foreground: 255 255 255;
+  --info: 99 102 241;                 /* #6366F1 */
+  --info-foreground: 255 255 255;
+
+  /* Chart Palette */
+  --chart-1: #7c3aed;
+  --chart-2: #a855f7;
+  --chart-3: #10b981;
+  --chart-4: #f59e0b;
+  --chart-5: #3b82f6;
+  --chart-6: #ec4899;
+
+  /* Radius Scale */
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
 }
 
+.dark {
+  /* Dark Theme Semantic Tokens */
+  --background: 9 9 11;               /* #09090B */
+  --foreground: 248 250 252;          /* #F8FAFC */
+  --card: 17 17 24;                   /* #111118 */
+  --card-foreground: 248 250 252;     /* #F8FAFC */
+  --popover: 24 24 34;                /* #181822 */
+  --popover-foreground: 248 250 252;  /* #F8FAFC */
+
+  --primary: 139 92 246;              /* #8B5CF6 */
+  --primary-hover: 124 58 237;        /* #7C3AED */
+  --primary-foreground: 255 255 255;  /* #FFFFFF */
+
+  --secondary: 30 30 46;              /* #1E1E2E */
+  --secondary-foreground: 226 232 240;/* #E2E8F0 */
+
+  --muted: 24 24 34;                  /* #181822 */
+  --muted-foreground: 148 163 184;    /* #94A3B8 */
+
+  --accent: 76 29 149;                /* #4C1D95 */
+  --accent-foreground: 237 233 254;   /* #EDE9FE */
+
+  --border: 39 39 58;                 /* #27273A */
+  --input: 24 24 34;                  /* #181822 */
+  --ring: 167 139 250;                /* #A78BFA */
+
+  --success: 16 185 129;
+  --success-foreground: 255 255 255;
+  --warning: 245 158 11;
+  --warning-foreground: 15 23 42;
+  --danger: 239 68 68;
+  --danger-foreground: 255 255 255;
+  --info: 129 140 248;
+  --info-foreground: 255 255 255;
+}
+
+@layer base {
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+
+  *:focus-visible {
+    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

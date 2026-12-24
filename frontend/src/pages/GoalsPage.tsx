@@ -30,11 +30,11 @@ import { PlanningBoard } from '../components/goals/PlanningBoard';
 type ViewMode = 'list' | 'board' | 'timeline';
 
 const STATUS_COLUMNS: { status: GoalStatus; label: string; color: string }[] = [
-  { status: 'NOT_STARTED', label: 'Not Started', color: 'border-slate-700 bg-slate-900/40' },
-  { status: 'IN_PROGRESS', label: 'In Progress', color: 'border-indigo-900/40 bg-indigo-950/20' },
-  { status: 'ON_TRACK', label: 'On Track', color: 'border-emerald-900/40 bg-emerald-950/20' },
-  { status: 'AT_RISK', label: 'At Risk', color: 'border-rose-900/40 bg-rose-950/20' },
-  { status: 'COMPLETED', label: 'Completed', color: 'border-teal-900/40 bg-teal-950/20' },
+  { status: 'NOT_STARTED', label: 'Not Started', color: 'border-border bg-card' },
+  { status: 'IN_PROGRESS', label: 'In Progress', color: 'border-primary/30 bg-primary/5' },
+  { status: 'ON_TRACK', label: 'On Track', color: 'border-success/30 bg-success/5' },
+  { status: 'AT_RISK', label: 'At Risk', color: 'border-destructive/30 bg-destructive/5' },
+  { status: 'COMPLETED', label: 'Completed', color: 'border-success/40 bg-success/10' },
 ];
 
 export const GoalsPage: React.FC = () => {
@@ -162,10 +162,10 @@ export const GoalsPage: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2.5">
-              <Target className="w-7 h-7 text-indigo-400" />
+              <Target className="w-7 h-7 text-primary" />
               Strategic Goals & Planning
             </h1>
-            <p className="text-sm text-slate-400 mt-1">
+            <p className="text-sm text-muted-foreground mt-1">
               Connect high-level aspirations to daily execution with milestones and tracking.
             </p>
           </div>
@@ -175,7 +175,7 @@ export const GoalsPage: React.FC = () => {
               type="button"
               onClick={() => loadData()}
               disabled={isLoading}
-              className="p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-white transition"
+              className="p-2 rounded-xl bg-card border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
               title="Refresh Goals"
             >
               <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
@@ -186,7 +186,7 @@ export const GoalsPage: React.FC = () => {
                 setEditingGoal(null);
                 setIsFormOpen(true);
               }}
-              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold shadow-lg shadow-indigo-600/20 flex items-center gap-1.5 transition"
+              className="px-4 py-2 bg-primary hover:bg-primary-hover text-primary-foreground rounded-xl text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-colors"
             >
               <Plus className="w-4 h-4" />
               New Strategic Goal
@@ -195,7 +195,7 @@ export const GoalsPage: React.FC = () => {
         </div>
 
         {error && (
-          <div className="p-4 bg-rose-950/40 border border-rose-800/80 rounded-xl text-rose-300 text-xs">
+          <div className="p-4 bg-destructive/10 border border-destructive/20 rounded-xl text-destructive text-xs">
             {error}
           </div>
         )}
@@ -207,17 +207,17 @@ export const GoalsPage: React.FC = () => {
         <PlanningBoard goals={goals} onGoalUpdated={loadData} />
 
         {/* Controls, Search & Filter Bar */}
-        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 shadow-sm flex flex-col md:flex-row gap-4 items-center justify-between">
+        <div className="bg-card border border-border rounded-2xl p-4 shadow-sm flex flex-col md:flex-row gap-4 items-center justify-between">
           <div className="flex flex-wrap items-center gap-3 w-full md:w-auto flex-1">
             {/* Search */}
             <div className="relative flex-1 min-w-[200px] max-w-sm">
-              <Search className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
+              <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-2.5" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search goals..."
-                className="w-full bg-slate-800/70 border border-slate-700/60 rounded-xl pl-9 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                className="w-full bg-background border border-border rounded-xl pl-9 pr-3 py-1.5 text-xs text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
               />
             </div>
 
@@ -225,7 +225,7 @@ export const GoalsPage: React.FC = () => {
             <select
               value={selectedCategory}
               onChange={(e) => setSelectedCategory(e.target.value)}
-              className="bg-slate-800/70 border border-slate-700/60 rounded-xl px-3 py-1.5 text-xs text-slate-300 focus:outline-none focus:border-indigo-500"
+              className="bg-background border border-border rounded-xl px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
             >
               <option value="ALL">All Categories</option>
               <option value="PERSONAL">Personal</option>

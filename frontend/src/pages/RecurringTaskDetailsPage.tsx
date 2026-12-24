@@ -166,108 +166,104 @@ export const RecurringTaskDetailsPage: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center">
-        <div className="w-8 h-8 rounded-full border-2 border-emerald-500 border-t-transparent animate-spin" />
+      <div className="flex items-center justify-center py-20 text-muted-foreground">
+        <div className="w-8 h-8 rounded-full border-2 border-primary border-t-transparent animate-spin" />
       </div>
     );
   }
 
   if (error || !series) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 p-8">
-        <div className="max-w-4xl mx-auto space-y-4">
-          <Link
-            to="/recurring-tasks"
-            className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-white transition"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Back to Recurring Tasks</span>
-          </Link>
-          <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm flex items-center gap-2">
-            <AlertCircle className="w-5 h-5 shrink-0" />
-            <span>{error || 'Recurring task series not found.'}</span>
-          </div>
+      <div className="max-w-4xl mx-auto py-8 space-y-4">
+        <Link
+          to="/recurring-tasks"
+          className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Back to Recurring Tasks</span>
+        </Link>
+        <div className="p-4 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-sm flex items-center gap-2">
+          <AlertCircle className="w-5 h-5 shrink-0" />
+          <span>{error || 'Recurring task series not found.'}</span>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 selection:bg-emerald-500 selection:text-white">
-      {/* Top Breadcrumb Header */}
-      <header className="border-b border-slate-800 bg-slate-900/60 backdrop-blur sticky top-0 z-40">
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
-          <Link
-            to="/recurring-tasks"
-            className="inline-flex items-center gap-2 text-xs font-medium text-slate-400 hover:text-white transition"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Back to Recurring Tasks</span>
-          </Link>
+    <div className="max-w-6xl mx-auto space-y-6">
+      {/* Top Action Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link
+          to="/recurring-tasks"
+          className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Back to Recurring Tasks</span>
+        </Link>
 
-          {/* Action buttons */}
-          <div className="flex items-center gap-2">
-            {!series.is_stopped && (
-              <>
-                {series.is_active ? (
-                  <button
-                    onClick={handlePause}
-                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold border border-slate-700 transition flex items-center gap-1.5"
-                  >
-                    <Pause className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Pause</span>
-                  </button>
-                ) : (
-                  <button
-                    onClick={handleResume}
-                    className="px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 text-xs font-semibold border border-emerald-500/30 transition flex items-center gap-1.5"
-                  >
-                    <Play className="w-3.5 h-3.5" />
-                    <span>Resume</span>
-                  </button>
-                )}
-
-                {series.next_occurrence_date && (
-                  <button
-                    onClick={() => setIsSkipModalOpen(true)}
-                    className="px-3 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 text-xs font-semibold border border-amber-500/30 transition flex items-center gap-1.5"
-                  >
-                    <CalendarX className="w-3.5 h-3.5" />
-                    <span>Skip Next</span>
-                  </button>
-                )}
-
+        {/* Action buttons */}
+        <div className="flex items-center flex-wrap gap-2">
+          {!series.is_stopped && (
+            <>
+              {series.is_active ? (
                 <button
-                  onClick={() => setIsStopModalOpen(true)}
-                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-rose-400 text-xs font-semibold border border-slate-700 transition flex items-center gap-1.5"
+                  onClick={handlePause}
+                  className="px-3 py-1.5 rounded-lg bg-card hover:bg-muted text-foreground text-xs font-semibold border border-border transition-colors flex items-center gap-1.5"
                 >
-                  <Square className="w-3.5 h-3.5" />
-                  <span>Stop</span>
+                  <Pause className="w-3.5 h-3.5 text-warning" />
+                  <span>Pause</span>
                 </button>
-              </>
-            )}
+              ) : (
+                <button
+                  onClick={handleResume}
+                  className="px-3 py-1.5 rounded-lg bg-success/10 hover:bg-success/20 text-success text-xs font-semibold border border-success/30 transition-colors flex items-center gap-1.5"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  <span>Resume</span>
+                </button>
+              )}
 
-            <button
-              onClick={() => setIsEditModalOpen(true)}
-              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white text-xs font-semibold border border-slate-700 transition flex items-center gap-1.5"
-            >
-              <Edit2 className="w-3.5 h-3.5" />
-              <span>Edit</span>
-            </button>
+              {series.next_occurrence_date && (
+                <button
+                  onClick={() => setIsSkipModalOpen(true)}
+                  className="px-3 py-1.5 rounded-lg bg-warning/10 hover:bg-warning/20 text-warning text-xs font-semibold border border-warning/30 transition-colors flex items-center gap-1.5"
+                >
+                  <CalendarX className="w-3.5 h-3.5" />
+                  <span>Skip Next</span>
+                </button>
+              )}
 
-            <button
-              onClick={() => setIsDeleteModalOpen(true)}
-              className="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition"
+              <button
+                onClick={() => setIsStopModalOpen(true)}
+                className="px-3 py-1.5 rounded-lg bg-card hover:bg-muted text-muted-foreground hover:text-destructive text-xs font-semibold border border-border transition-colors flex items-center gap-1.5"
+              >
+                <Square className="w-3.5 h-3.5" />
+                <span>Stop</span>
+              </button>
+            </>
+          )}
+
+          <button
+            onClick={() => setIsEditModalOpen(true)}
+            className="px-3 py-1.5 rounded-lg bg-card hover:bg-muted text-foreground text-xs font-semibold border border-border transition-colors flex items-center gap-1.5"
+          >
+            <Edit2 className="w-3.5 h-3.5" />
+            <span>Edit</span>
+          </button>
+
+          <button
+            onClick={() => setIsDeleteModalOpen(true)}
+            className="p-2 rounded-lg text-muted-foreground hover:text-destructive hover:bg-muted transition-colors"
               title="Delete series"
             >
               <Trash2 className="w-4 h-4" />
             </button>
           </div>
-        </div>
-      </header>
+      </div>
 
       {/* Main Container */}
-      <main className="max-w-6xl mx-auto px-6 py-8 space-y-8">
+      <div className="space-y-8">
         {/* Series Overview Card */}
         <div className="rounded-3xl border border-slate-800 bg-slate-900/40 p-6 sm:p-8 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -372,7 +368,7 @@ export const RecurringTaskDetailsPage: React.FC = () => {
             isLoading={isOccurrencesLoading}
           />
         </div>
-      </main>
+      </div>
 
       {/* Skip Occurrence Dialog */}
       <SkipOccurrenceDialog

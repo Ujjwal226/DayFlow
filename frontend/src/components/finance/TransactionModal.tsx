@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   FinancialAccount,
   FinancialCategory,
@@ -36,6 +36,12 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen && accounts.length > 0 && !accounts.some((a) => a.id === accountId)) {
+      setAccountId(accounts[0].id);
+    }
+  }, [isOpen, accounts, accountId]);
 
   if (!isOpen) return null;
 

@@ -20,7 +20,6 @@ from app.services.analytics_service import AnalyticsService
 router = APIRouter(
     prefix="/analytics",
     tags=["Productivity Analytics"],
-    dependencies=[Depends(rate_limit_expensive(action="analytics"))],
 )
 
 
@@ -29,6 +28,7 @@ router = APIRouter(
     response_model=ProductivityOverviewResponse,
     status_code=status.HTTP_200_OK,
     summary="Get productivity overview KPIs",
+    dependencies=[Depends(rate_limit_expensive(action="analytics_overview"))],
 )
 def get_productivity_overview(
     start_date: Optional[datetime] = Query(None, description="Start date for created/completed counts in UTC"),
@@ -52,6 +52,7 @@ def get_productivity_overview(
     response_model=ProductivityTrendsResponse,
     status_code=status.HTTP_200_OK,
     summary="Get time-series productivity trends",
+    dependencies=[Depends(rate_limit_expensive(action="analytics_trends"))],
 )
 def get_productivity_trends(
     interval: str = Query("daily", description="Aggregation interval: daily, weekly, or monthly"),
@@ -79,6 +80,7 @@ def get_productivity_trends(
     response_model=ConsistencyAnalyticsResponse,
     status_code=status.HTTP_200_OK,
     summary="Get consistency streaks and 365-day calendar heatmap",
+    dependencies=[Depends(rate_limit_expensive(action="analytics_consistency"))],
 )
 def get_consistency_analytics(
     timezone: str = Query("UTC", description="IANA timezone for calendar day boundaries"),
@@ -98,6 +100,7 @@ def get_consistency_analytics(
     response_model=ProjectAnalyticsResponse,
     status_code=status.HTTP_200_OK,
     summary="Get project-wise task distribution and progress",
+    dependencies=[Depends(rate_limit_expensive(action="analytics_projects"))],
 )
 def get_projects_analytics(
     current_user: User = Depends(get_current_user),
@@ -113,6 +116,7 @@ def get_projects_analytics(
     response_model=CategoryAnalyticsResponse,
     status_code=status.HTTP_200_OK,
     summary="Get category-wise task distribution and completion rates",
+    dependencies=[Depends(rate_limit_expensive(action="analytics_categories"))],
 )
 def get_categories_analytics(
     current_user: User = Depends(get_current_user),
@@ -128,6 +132,7 @@ def get_categories_analytics(
     response_model=WorkloadAnalyticsResponse,
     status_code=status.HTTP_200_OK,
     summary="Get workload and upcoming deadline horizons",
+    dependencies=[Depends(rate_limit_expensive(action="analytics_workload"))],
 )
 def get_workload_analytics(
     timezone: str = Query("UTC", description="IANA timezone for due date boundaries"),
@@ -147,6 +152,7 @@ def get_workload_analytics(
     response_model=RecurringAnalyticsResponse,
     status_code=status.HTTP_200_OK,
     summary="Get recurring tasks adherence and execution analytics",
+    dependencies=[Depends(rate_limit_expensive(action="analytics_recurring"))],
 )
 def get_recurring_analytics(
     timezone: str = Query("UTC", description="IANA timezone for day comparison"),

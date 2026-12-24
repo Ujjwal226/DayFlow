@@ -90,11 +90,14 @@ def advance_next_occurrence(
 
 
 def sanitize_csv_cell(value: Any) -> str:
-    """Formula injection protection: strip or prefix dangerous characters (=, +, -, @, \t, \r)."""
+    """Formula injection protection: prefix dangerous prefixes (=, +, -, @, \\t, \\r, \\n), including after leading whitespace."""
     if value is None:
         return ""
+    if isinstance(value, (int, float, Decimal)):
+        return str(value)
     text = str(value)
-    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+    stripped = text.lstrip(" \t\r\n")
+    if (text and text[0] in ("\t", "\r", "\n")) or (stripped and stripped[0] in ("=", "+", "-", "@")):
         return "'" + text
     return text
 
@@ -1021,7 +1024,7 @@ class FinanceService:
                 sanitize_csv_cell(str(tx.id)),
                 sanitize_csv_cell(tx.transaction_date.isoformat()),
                 sanitize_csv_cell(tx.transaction_type),
-                sanitize_csv_cell(str(tx.amount)),
+                sanitize_csv_cell(tx.amount),
                 sanitize_csv_cell(tx.currency),
                 sanitize_csv_cell(tx.account.name if tx.account else ""),
                 sanitize_csv_cell(tx.category.name if tx.category else ""),

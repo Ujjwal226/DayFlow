@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { FinancialAccount, FinancialTransferCreate } from '../../types/finance';
 import { X, ArrowRight } from 'lucide-react';
 
@@ -22,6 +22,17 @@ export const TransferModal: React.FC<TransferModalProps> = ({
   const [description, setDescription] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen && accounts.length > 0) {
+      if (!accounts.some((a) => a.id === sourceId)) {
+        setSourceId(accounts[0].id);
+      }
+      if (!accounts.some((a) => a.id === destinationId)) {
+        setDestinationId(accounts[1]?.id || accounts[0].id);
+      }
+    }
+  }, [isOpen, accounts, sourceId, destinationId]);
 
   if (!isOpen) return null;
 

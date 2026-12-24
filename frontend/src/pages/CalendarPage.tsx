@@ -1,6 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../hooks/useAuth';
+import { useNavigate } from 'react-router-dom';
 import { calendarApi } from '../api/calendar';
 import {
   CalendarEventCreatePayload,
@@ -18,17 +17,9 @@ import { DayView } from '../components/calendar/DayView';
 import { CalendarEventModal } from '../components/calendar/CalendarEventModal';
 import { TaskSchedulingModal } from '../components/calendar/TaskSchedulingModal';
 import { CalendarFilterDrawer, CalendarFilterState } from '../components/calendar/CalendarFilterDrawer';
-import {
-  Calendar as CalendarIcon,
-  Layers,
-  CheckSquare,
-  LogOut,
-  RefreshCw,
-  AlertCircle,
-} from 'lucide-react';
+import { RefreshCw, AlertCircle } from 'lucide-react';
 
 export const CalendarPage: React.FC = () => {
-  const { logout, logoutAll, isLoading: authLoading } = useAuth();
   const navigate = useNavigate();
 
   const [currentDate, setCurrentDate] = useState<Date>(new Date());
@@ -220,150 +211,51 @@ export const CalendarPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-between selection:bg-emerald-500 selection:text-white">
-      {/* Top Application Header */}
-      <header className="border-b border-slate-800 bg-slate-900/60 backdrop-blur sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center space-x-6">
-            <Link to="/dashboard" className="flex items-center space-x-3">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center font-bold text-white shadow-lg shadow-emerald-500/20">
-                DF
-              </div>
-              <span className="font-semibold text-lg tracking-tight text-white">
-                DayFlow
-              </span>
-            </Link>
+    <div className="space-y-6">
+      {/* Calendar Toolbar */}
+      <CalendarToolbar
+        currentDate={currentDate}
+        viewMode={viewMode}
+        onViewModeChange={setViewMode}
+        onPrev={handlePrev}
+        onNext={handleNext}
+        onToday={handleToday}
+        onNewEvent={() => {
+          setEditingEvent(null);
+          setPrefillDate(new Date());
+          setIsEventModalOpen(true);
+        }}
+        onScheduleTask={() => {
+          setPrefillDate(new Date());
+          setIsSchedulingModalOpen(true);
+        }}
+        onOpenFilters={() => setIsFilterDrawerOpen(true)}
+        activeFilterCount={activeFilterCount}
+      />
 
-            <nav className="hidden sm:flex items-center space-x-1">
-              <Link
-                to="/dashboard"
-                className="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/60 text-xs font-medium transition flex items-center gap-1.5"
-              >
-                <Layers className="w-3.5 h-3.5" />
-                <span>Dashboard</span>
-              </Link>
-              <Link
-                to="/calendar"
-                className="px-3 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-xs font-semibold flex items-center gap-1.5"
-              >
-                <CalendarIcon className="w-3.5 h-3.5" />
-                <span>Calendar</span>
-              </Link>
-              <Link
-                to="/kanban"
-                className="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/60 text-xs font-medium transition flex items-center gap-1.5"
-              >
-                <span>Kanban</span>
-              </Link>
-              <Link
-                to="/notes"
-                className="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/60 text-xs font-medium transition flex items-center gap-1.5"
-              >
-                <span>Notes</span>
-              </Link>
-              <Link
-                to="/tasks"
-                className="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/60 text-xs font-medium transition flex items-center gap-1.5"
-              >
-                <CheckSquare className="w-3.5 h-3.5" />
-                <span>Tasks</span>
-              </Link>
-              <Link
-                to="/projects"
-                className="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/60 text-xs font-medium transition flex items-center gap-1.5"
-              >
-                <span>Projects</span>
-              </Link>
-              <Link
-                to="/recurring-tasks"
-                className="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/60 text-xs font-medium transition flex items-center gap-1.5"
-              >
-                <span>Recurring</span>
-              </Link>
-              <Link
-                to="/activity"
-                className="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/60 text-xs font-medium transition flex items-center gap-1.5"
-              >
-                <span>Activity</span>
-              </Link>
-              <Link
-                to="/analytics"
-                className="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/60 text-xs font-medium transition flex items-center gap-1.5"
-              >
-                <span>Analytics</span>
-              </Link>
-            </nav>
+      {/* Error state banner with retry */}
+      {error && (
+        <div className="p-4 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-sm flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-5 h-5 flex-shrink-0" />
+            <span>{error}</span>
           </div>
-
-          <div className="flex items-center space-x-3">
-            <button
-              onClick={() => logout()}
-              disabled={authLoading}
-              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 transition flex items-center gap-1.5 text-xs font-medium disabled:opacity-50"
-              title="Logout from this device"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Sign Out</span>
-            </button>
-
-            <button
-              onClick={() => logoutAll()}
-              disabled={authLoading}
-              className="px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 transition flex items-center gap-1.5 text-xs font-medium disabled:opacity-50"
-              title="Logout from all devices"
-            >
-              <span className="hidden sm:inline">Sign Out All</span>
-            </button>
-          </div>
+          <button
+            onClick={fetchFeed}
+            className="px-3 py-1 rounded-lg bg-destructive/15 hover:bg-destructive/25 text-destructive text-xs font-semibold transition-colors"
+          >
+            Retry
+          </button>
         </div>
-      </header>
+      )}
 
-      {/* Main Content Area */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 w-full flex-1 space-y-6">
-        {/* Calendar Toolbar */}
-        <CalendarToolbar
-          currentDate={currentDate}
-          viewMode={viewMode}
-          onViewModeChange={setViewMode}
-          onPrev={handlePrev}
-          onNext={handleNext}
-          onToday={handleToday}
-          onNewEvent={() => {
-            setEditingEvent(null);
-            setPrefillDate(new Date());
-            setIsEventModalOpen(true);
-          }}
-          onScheduleTask={() => {
-            setPrefillDate(new Date());
-            setIsSchedulingModalOpen(true);
-          }}
-          onOpenFilters={() => setIsFilterDrawerOpen(true)}
-          activeFilterCount={activeFilterCount}
-        />
-
-        {/* Error state banner with retry */}
-        {error && (
-          <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-sm flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <AlertCircle className="w-5 h-5 flex-shrink-0 text-rose-400" />
-              <span>{error}</span>
-            </div>
-            <button
-              onClick={fetchFeed}
-              className="px-3 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 text-xs font-semibold transition"
-            >
-              Retry
-            </button>
-          </div>
-        )}
-
-        {/* Loading Skeleton */}
-        {isLoading ? (
-          <div className="p-12 text-center bg-slate-900/40 border border-slate-800 rounded-2xl flex flex-col items-center justify-center space-y-3">
-            <RefreshCw className="w-8 h-8 text-emerald-400 animate-spin" />
-            <p className="text-sm text-slate-400">Loading your schedule...</p>
-          </div>
-        ) : (
+      {/* Loading Skeleton */}
+      {isLoading ? (
+        <div className="p-12 text-center bg-card border border-border rounded-2xl flex flex-col items-center justify-center space-y-3">
+          <RefreshCw className="w-8 h-8 text-primary animate-spin" />
+          <p className="text-sm text-muted-foreground">Loading your schedule...</p>
+        </div>
+      ) : (
           <div>
             {viewMode === 'month' && (
               <MonthView
@@ -393,7 +285,6 @@ export const CalendarPage: React.FC = () => {
             )}
           </div>
         )}
-      </main>
 
       {/* Event Create / Edit Modal */}
       <CalendarEventModal
@@ -431,11 +322,6 @@ export const CalendarPage: React.FC = () => {
           })
         }
       />
-
-      {/* Footer */}
-      <footer className="border-t border-slate-800/80 bg-slate-900/40 py-4 text-center text-xs text-slate-500">
-        DayFlow &bull; Stage 3B Internal Calendar &bull; Personal Workspace
-      </footer>
     </div>
   );
 };

@@ -1,6 +1,4 @@
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
-import { Link } from 'react-router-dom';
-import { useAuth } from '../hooks/useAuth';
 import { tasksApi } from '../api/tasks';
 import { projectsApi } from '../api/projects';
 import { categoriesApi } from '../api/categories';
@@ -13,18 +11,9 @@ import { KanbanFiltersState } from '../types/kanban';
 import { KanbanToolbar } from '../components/kanban/KanbanToolbar';
 import { KanbanBoard } from '../components/kanban/KanbanBoard';
 import { TaskFormModal } from '../components/tasks/TaskForm';
-import {
-  Kanban as KanbanIcon,
-  Layers,
-  Calendar,
-  CheckSquare,
-  LogOut,
-  AlertCircle,
-  Folder,
-} from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 
 export const KanbanPage: React.FC = () => {
-  const { logout, isLoading: authLoading } = useAuth();
 
   // Data state
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -216,125 +205,53 @@ export const KanbanPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      {/* Navigation Header */}
-      <header className="border-b border-slate-800/80 bg-slate-900/60 backdrop-blur-md sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center space-x-6">
-            <Link to="/dashboard" className="flex items-center space-x-3">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center font-bold text-white shadow-lg shadow-emerald-500/20">
-                DF
-              </div>
-              <span className="font-semibold text-lg tracking-tight text-white">DayFlow</span>
-            </Link>
-
-            <nav className="hidden sm:flex items-center space-x-1">
-              <Link
-                to="/dashboard"
-                className="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/60 text-xs font-medium transition flex items-center gap-1.5"
-              >
-                <Layers className="w-3.5 h-3.5" />
-                <span>Dashboard</span>
-              </Link>
-              <Link
-                to="/calendar"
-                className="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/60 text-xs font-medium transition flex items-center gap-1.5"
-              >
-                <Calendar className="w-3.5 h-3.5" />
-                <span>Calendar</span>
-              </Link>
-              <Link
-                to="/kanban"
-                className="px-3 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-xs font-semibold flex items-center gap-1.5"
-              >
-                <KanbanIcon className="w-3.5 h-3.5" />
-                <span>Kanban</span>
-              </Link>
-              <Link
-                to="/notes"
-                className="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/60 text-xs font-medium transition flex items-center gap-1.5"
-              >
-                <span>Notes</span>
-              </Link>
-              <Link
-                to="/tasks"
-                className="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/60 text-xs font-medium transition flex items-center gap-1.5"
-              >
-                <CheckSquare className="w-3.5 h-3.5" />
-                <span>Tasks</span>
-              </Link>
-              <Link
-                to="/projects"
-                className="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/60 text-xs font-medium transition flex items-center gap-1.5"
-              >
-                <Folder className="w-3.5 h-3.5" />
-                <span>Projects</span>
-              </Link>
-            </nav>
+    <div className="space-y-4">
+      {/* Error Alert */}
+      {error && (
+        <div className="p-4 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive flex items-center justify-between text-xs">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
           </div>
-
-          <div className="flex items-center space-x-3">
-            <button
-              onClick={() => logout()}
-              disabled={authLoading}
-              className="px-3 py-1.5 rounded-lg bg-slate-800/60 hover:bg-slate-800 border border-slate-700/60 text-slate-300 hover:text-white text-xs font-medium transition flex items-center gap-1.5"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Logout</span>
-            </button>
-          </div>
+          <button
+            onClick={() => setError(null)}
+            className="text-destructive hover:text-destructive/80 font-semibold"
+          >
+            Dismiss
+          </button>
         </div>
-      </header>
+      )}
 
-      {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        {/* Error Alert */}
-        {error && (
-          <div className="mb-4 p-4 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center justify-between text-xs">
-            <div className="flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{error}</span>
-            </div>
-            <button
-              onClick={() => setError(null)}
-              className="text-rose-400 hover:text-rose-300 font-semibold"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
+      {/* Toolbar & Filters */}
+      <KanbanToolbar
+        filters={filters}
+        onFilterChange={handleFilterChange}
+        onResetFilters={handleResetFilters}
+        projects={projects}
+        categories={categories}
+        totalTasks={tasks.length}
+        filteredTasksCount={filteredTasks.length}
+        onNewTask={() => handleAddTask('TODO')}
+        onRefresh={loadData}
+        isLoading={isLoading}
+      />
 
-        {/* Toolbar & Filters */}
-        <KanbanToolbar
-          filters={filters}
-          onFilterChange={handleFilterChange}
-          onResetFilters={handleResetFilters}
-          projects={projects}
-          categories={categories}
-          totalTasks={tasks.length}
-          filteredTasksCount={filteredTasks.length}
-          onNewTask={() => handleAddTask('TODO')}
-          onRefresh={loadData}
-          isLoading={isLoading}
+      {/* Board View */}
+      {isLoading && tasks.length === 0 ? (
+        <div className="flex items-center justify-center min-h-[400px]">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
+        </div>
+      ) : (
+        <KanbanBoard
+          tasks={filteredTasks}
+          projectsMap={projectsMap}
+          onEditTask={handleEditTask}
+          onDeleteTask={handleDeleteTask}
+          onDropTask={handleStatusChange}
+          onAddTask={handleAddTask}
+          updatingTaskIds={updatingTaskIds}
         />
-
-        {/* Board View */}
-        {isLoading && tasks.length === 0 ? (
-          <div className="flex items-center justify-center min-h-[400px]">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-500" />
-          </div>
-        ) : (
-          <KanbanBoard
-            tasks={filteredTasks}
-            projectsMap={projectsMap}
-            onEditTask={handleEditTask}
-            onDeleteTask={handleDeleteTask}
-            onDropTask={handleStatusChange}
-            onAddTask={handleAddTask}
-            updatingTaskIds={updatingTaskIds}
-          />
-        )}
-      </main>
+      )}
 
       {/* Task Creation & Editing Modal */}
       <TaskFormModal

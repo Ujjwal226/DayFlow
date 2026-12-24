@@ -285,6 +285,38 @@ class SchedulerRunner:
             description=description,
         )
 
+    def run_due_jobs_once(self) -> Optional[Dict[str, int]]:
+        """
+        Execute all registered due-job processors once using isolated DB sessions.
+        Used by the protected external trigger endpoint (e.g., GitHub Actions cron)
+        when SCHEDULER_ENABLED=false on serverless/free-tier hosting.
+
+        On PostgreSQL, acquires the session-level advisory lock via
+        PostgreSQLSchedulerLeader so multiple Render instances or concurrent
+        triggers cannot execute jobs simultaneously. Returns None if the lock
+        is already held.
+        """
+        use_pg_lock = self.leader.is_postgresql()
+        if use_pg_lock and not self.leader.try_acquire():
+            logger.warning("Could not acquire PostgreSQL advisory lock; another instance is running.")
+            return None
+
+        results: Dict[str, int] = {}
+        try:
+            for name, job in self._jobs.items():
+                db: Session = SessionLocal()
+                try:
+                    results[name] = job.task_func(db)
+                except Exception:
+                    logger.exception("Error executing triggered job '%s'", name)
+                    results[name] = -1
+                finally:
+                    db.close()
+            return results
+        finally:
+            if use_pg_lock:
+                self.leader.release()
+
     def get_job_stats(self) -> Dict[str, Dict]:
         res = {}
         for name, job in self._jobs.items():

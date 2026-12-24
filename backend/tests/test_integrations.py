@@ -405,6 +405,7 @@ def test_google_calendar_conflict_lifecycle_and_resolution(client: TestClient, a
         display_name="User B",
         hashed_password=hash_password("PasswordB123!"),
         is_active=True,
+        is_verified=True,
     )
     db_session.add(user_b)
     db_session.commit()

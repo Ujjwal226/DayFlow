@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { ThemeSwitcher } from '../components/ui/ThemeSwitcher';
 
 interface AuthLayoutProps {
   title: string;
@@ -9,38 +10,38 @@ interface AuthLayoutProps {
 
 export const AuthLayout: React.FC<AuthLayoutProps> = ({ title, subtitle, children }) => {
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center py-12 sm:px-6 lg:px-8 selection:bg-emerald-500 selection:text-white relative overflow-hidden">
-      {/* Decorative ambient background glows */}
-      <div className="absolute top-[-10%] left-[-10%] w-[40rem] h-[40rem] bg-emerald-600/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-[-10%] right-[-10%] w-[35rem] h-[35rem] bg-teal-600/10 rounded-full blur-3xl pointer-events-none" />
+    <div className="min-h-screen bg-background text-foreground flex flex-col justify-between py-8 sm:px-6 lg:px-8 relative overflow-hidden">
+      {/* Subtle purple ambient background */}
+      <div className="absolute top-[-12%] left-[-10%] w-[36rem] h-[36rem] bg-primary/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute bottom-[-12%] right-[-10%] w-[32rem] h-[32rem] bg-brand-400/10 rounded-full blur-3xl pointer-events-none" />
 
-      <div className="sm:mx-auto sm:w-full sm:max-w-md z-10">
+      <div className="max-w-md w-full mx-auto px-4 sm:px-0 flex justify-end z-10">
+        <ThemeSwitcher />
+      </div>
+
+      <div className="sm:mx-auto sm:w-full sm:max-w-md z-10 px-4 sm:px-0 my-auto py-6">
         <Link to="/" className="flex items-center justify-center gap-3 group mb-6">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center font-bold text-white shadow-lg shadow-emerald-500/20 group-hover:scale-105 transition transform">
+          <div className="w-10 h-10 rounded-xl bg-primary text-primary-foreground flex items-center justify-center font-bold shadow-sm group-hover:scale-105 transition-transform">
             DF
           </div>
-          <span className="font-bold text-2xl tracking-tight text-white group-hover:text-emerald-400 transition">
+          <span className="font-bold text-2xl tracking-tight text-foreground group-hover:text-primary transition-colors">
             DayFlow
           </span>
         </Link>
-        <h2 className="text-center text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+
+        <h2 className="text-center text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
           {title}
         </h2>
-        <p className="mt-2 text-center text-sm text-slate-400">
-          {subtitle}
-        </p>
-      </div>
+        <p className="mt-2 text-center text-sm text-muted-foreground">{subtitle}</p>
 
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md px-4 sm:px-0 z-10">
-        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-2xl backdrop-blur-xl">
+        <div className="mt-7 bg-card text-card-foreground border border-border rounded-xl p-6 sm:p-8 shadow-sm">
           {children}
         </div>
       </div>
 
-      <footer className="mt-8 text-center text-xs text-slate-600">
-        DayFlow &copy; 2026 • Secure Multi-User Productivity & Finance
+      <footer className="text-center text-xs text-muted-foreground z-10">
+        DayFlow &copy; 2026 &bull; Secure Multi-User Productivity &amp; Finance
       </footer>
     </div>
   );
 };
-

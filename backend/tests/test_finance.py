@@ -629,3 +629,18 @@ def test_advance_next_occurrence_calendar_math():
 
     may = advance_next_occurrence(apr, "MONTHLY", anchor_day=31)
     assert may == date(2025, 5, 31)
+
+
+def test_sanitize_csv_cell_formula_injection_and_numbers():
+    from decimal import Decimal
+    from app.services.finance_service import sanitize_csv_cell
+
+    assert sanitize_csv_cell("=CMD()") == "'=CMD()"
+    assert sanitize_csv_cell("+1+1") == "'+1+1"
+    assert sanitize_csv_cell("@SUM(A1)") == "'@SUM(A1)"
+    assert sanitize_csv_cell("  =HYPERLINK()") == "'  =HYPERLINK()"
+    assert sanitize_csv_cell("\t=1+1") == "'\t=1+1"
+    assert sanitize_csv_cell(Decimal("-42.50")) == "-42.50"
+    assert sanitize_csv_cell(-10.5) == "-10.5"
+    assert sanitize_csv_cell("Normal coffee") == "Normal coffee"
+    assert sanitize_csv_cell(None) == ""

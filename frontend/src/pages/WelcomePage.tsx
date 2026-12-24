@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useHealthCheck } from '../hooks/useHealthCheck';
+import { ThemeSwitcher } from '../components/ui/ThemeSwitcher';
 import {
   Activity,
   Database,
@@ -11,6 +12,11 @@ import {
   Clock,
   Layers,
   ArrowUpRight,
+  CheckSquare,
+  FolderKanban,
+  Wallet,
+  Repeat,
+  BarChart3,
 } from 'lucide-react';
 
 export const WelcomePage: React.FC = () => {
@@ -29,36 +35,39 @@ export const WelcomePage: React.FC = () => {
   const docsUrl = docsPath && configuredApiUrl ? (docsPath.startsWith('http') ? docsPath : `${configuredApiUrl}${docsPath}`) : null;
 
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col justify-between selection:bg-emerald-500 selection:text-white">
+    <div className="min-h-screen bg-background text-foreground flex flex-col justify-between">
       {/* Top Navigation */}
-      <header className="border-b border-slate-800 bg-slate-900/60 backdrop-blur-md sticky top-0 z-50">
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
+      <header className="border-b border-border bg-card/90 backdrop-blur-md sticky top-0 z-50">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center space-x-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center font-bold text-white shadow-lg shadow-emerald-500/20">
+            <div className="w-9 h-9 rounded-xl bg-primary text-primary-foreground flex items-center justify-center font-bold shadow-sm">
               DF
             </div>
-            <span className="font-semibold text-lg tracking-tight text-white">
+            <span className="font-semibold text-lg tracking-tight text-foreground">
               DayFlow
             </span>
           </div>
 
-          <div className="flex items-center space-x-3">
+          <div className="flex items-center space-x-2 sm:space-x-3">
+            <div className="flex items-center">
+              <ThemeSwitcher />
+            </div>
             <Link
               to="/login"
-              className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition"
+              className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
             >
               Sign In
             </Link>
             <Link
               to="/register"
-              className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-emerald-500 hover:bg-emerald-600 text-white shadow-md shadow-emerald-500/20 transition"
+              className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-primary hover:bg-primary-hover text-primary-foreground shadow-sm transition-colors"
             >
               Get Started
             </Link>
             <button
               onClick={() => refetch()}
               disabled={isLoading}
-              className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 transition flex items-center gap-1.5 text-xs font-medium disabled:opacity-50"
+              className="p-1.5 rounded-lg bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground border border-border transition-colors flex items-center gap-1.5 text-xs font-medium disabled:opacity-50"
               title="Refresh Health Status"
             >
               <RefreshCw
@@ -70,23 +79,41 @@ export const WelcomePage: React.FC = () => {
       </header>
 
       {/* Hero Section */}
-      <main className="max-w-6xl mx-auto px-6 py-12 flex-1 flex flex-col justify-center">
-        <div className="text-center max-w-3xl mx-auto mb-14">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-medium mb-6">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            Clean Architecture Foundation Ready
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-12 flex-1 flex flex-col justify-center w-full">
+        <div className="text-center max-w-3xl mx-auto mb-12">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-accent text-accent-foreground text-xs font-medium mb-5">
+            <span className="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
+            Personal Productivity &amp; Finance Platform
           </div>
-          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white mb-6">
+          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-foreground mb-5">
             DayFlow
           </h1>
-          <p className="text-lg text-slate-300 leading-relaxed max-w-2xl mx-auto">
-            A production-quality, multi-user personal productivity and finance
-            management platform. Engineered for speed, data sovereignty, and reliable daily planning.
+          <p className="text-base sm:text-lg text-muted-foreground leading-relaxed max-w-2xl mx-auto">
+            Manage tasks, organise projects, track finances, build better routines, and understand your productivity in one unified workspace.
           </p>
         </div>
 
+        {/* Value Highlights */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 max-w-5xl mx-auto w-full mb-10">
+          {[
+            { icon: CheckSquare, title: 'Manage tasks', desc: 'Priorities, subtasks & recurring schedules' },
+            { icon: FolderKanban, title: 'Organise projects', desc: 'Kanban boards, goals & milestones' },
+            { icon: Wallet, title: 'Track finances', desc: 'Accounts, budgets, transfers & savings' },
+            { icon: Repeat, title: 'Build routines', desc: 'Focus timer, reminders & automations' },
+            { icon: BarChart3, title: 'Understand output', desc: 'Productivity & financial analytics' },
+          ].map(({ icon: Icon, title, desc }) => (
+            <div key={title} className="bg-card border border-border rounded-xl p-4 text-left shadow-sm">
+              <div className="w-8 h-8 rounded-lg bg-accent text-accent-foreground flex items-center justify-center mb-2.5">
+                <Icon className="w-4 h-4" />
+              </div>
+              <h2 className="text-xs font-semibold text-foreground">{title}</h2>
+              <p className="text-[11px] text-muted-foreground mt-1">{desc}</p>
+            </div>
+          ))}
+        </div>
+
         {/* System Health Status Panel */}
-        <div className="max-w-3xl mx-auto w-full bg-slate-800/60 border border-slate-700/80 rounded-2xl p-6 sm:p-8 backdrop-blur shadow-2xl">
+        <div className="max-w-3xl mx-auto w-full bg-card border border-border rounded-xl p-6 sm:p-8 shadow-sm">
           <div className="flex items-center justify-between pb-6 border-b border-slate-700/60 mb-6">
             <div className="flex items-center gap-3">
               <div className="p-2.5 rounded-xl bg-slate-700/50 text-emerald-400">

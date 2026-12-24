@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Budget, BudgetCreate, FinancialCategory } from '../../types/finance';
 import { X } from 'lucide-react';
 
@@ -25,6 +25,18 @@ export const BudgetModal: React.FC<BudgetModalProps> = ({
   const [month, setMonth] = useState(initialData?.month || new Date().getMonth() + 1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setName(initialData?.name || '');
+      setCategoryId(initialData?.category_id || '');
+      setAmount(initialData?.amount || '');
+      setCurrency(initialData?.currency || 'USD');
+      setYear(initialData?.year || new Date().getFullYear());
+      setMonth(initialData?.month || new Date().getMonth() + 1);
+      setError(null);
+    }
+  }, [isOpen, initialData]);
 
   if (!isOpen) return null;
 

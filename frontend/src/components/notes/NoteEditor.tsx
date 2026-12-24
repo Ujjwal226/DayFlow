@@ -63,10 +63,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       <div className="p-4 border-b border-slate-800/80 bg-slate-900/90 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
         <input
           type="text"
+          aria-label="Note title"
           placeholder="Note title..."
           value={title}
           onChange={(e) => onTitleChange(e.target.value)}
-          className="flex-1 bg-transparent text-lg font-bold text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-emerald-500/50 rounded-lg px-2 py-1"
+          className="flex-1 bg-slate-950/40 border border-slate-700/60 hover:border-slate-600 text-lg font-bold text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary rounded-lg px-3 py-1.5 transition-colors"
         />
 
         <div className="flex items-center gap-3 justify-between sm:justify-end">

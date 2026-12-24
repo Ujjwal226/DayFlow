@@ -200,14 +200,14 @@ export const FocusPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8 space-y-8">
+    <div className="max-w-6xl mx-auto space-y-8">
       {/* Header bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-200 dark:border-gray-800">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
         <div>
-          <h1 className="text-2xl font-black text-gray-900 dark:text-white flex items-center gap-2">
+          <h1 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight">
             Focus & Pomodoro
           </h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+          <p className="text-sm text-muted-foreground mt-1">
             Deep work timer with task linking and daily streak goals.
           </p>
         </div>
@@ -216,14 +216,14 @@ export const FocusPage: React.FC = () => {
           <button
             onClick={() => loadData()}
             disabled={isLoading}
-            className="p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+            className="p-2 text-muted-foreground hover:text-foreground rounded-lg hover:bg-muted transition-colors"
             title="Refresh"
           >
             <RefreshCw className={`w-5 h-5 ${isLoading ? 'animate-spin' : ''}`} />
           </button>
           <button
             onClick={() => setIsSettingsOpen(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 rounded-xl font-medium text-sm transition-colors"
+            className="flex items-center gap-2 px-4 py-2 bg-card hover:bg-muted border border-border text-foreground rounded-xl font-medium text-xs transition-colors"
           >
             <Settings className="w-4 h-4" />
             <span>Settings</span>
@@ -232,7 +232,7 @@ export const FocusPage: React.FC = () => {
       </div>
 
       {error && (
-        <div className="p-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded-xl text-rose-700 dark:text-rose-300 text-sm">
+        <div className="p-4 bg-destructive/10 border border-destructive/20 rounded-xl text-destructive text-sm">
           {error}
         </div>
       )}
@@ -262,21 +262,21 @@ export const FocusPage: React.FC = () => {
       </div>
 
       {/* Recent Session History */}
-      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-        <h3 className="text-md font-bold text-gray-900 dark:text-white flex items-center gap-2 mb-4">
-          <History className="w-5 h-5 text-indigo-500" />
+      <div className="bg-card rounded-2xl shadow-sm border border-border p-6">
+        <h3 className="text-md font-bold text-foreground flex items-center gap-2 mb-4">
+          <History className="w-5 h-5 text-primary" />
           Recent Sessions
         </h3>
 
         {history.length === 0 ? (
-          <div className="py-8 text-center text-sm text-gray-400">
+          <div className="py-8 text-center text-sm text-muted-foreground">
             No focus sessions recorded yet. Start a session to build your deep work streak!
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-gray-100 dark:border-gray-700 text-gray-400 font-semibold uppercase">
+                <tr className="border-b border-border text-muted-foreground font-semibold uppercase">
                   <th className="py-2.5 px-3">Date</th>
                   <th className="py-2.5 px-3">Type</th>
                   <th className="py-2.5 px-3">Linked Task</th>
@@ -284,12 +284,12 @@ export const FocusPage: React.FC = () => {
                   <th className="py-2.5 px-3">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-gray-700/60 font-medium">
+              <tbody className="divide-y divide-border font-medium">
                 {history.map((s) => {
                   const mins = Math.round(s.actual_duration_seconds / 60);
                   return (
-                    <tr key={s.id} className="hover:bg-gray-50/60 dark:hover:bg-gray-700/30">
-                      <td className="py-3 px-3 text-gray-600 dark:text-gray-300">
+                    <tr key={s.id} className="hover:bg-muted/50 transition-colors">
+                      <td className="py-3 px-3 text-muted-foreground">
                         {new Date(s.started_at).toLocaleString([], {
                           month: 'short',
                           day: 'numeric',
@@ -301,27 +301,27 @@ export const FocusPage: React.FC = () => {
                         <span
                           className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                             s.session_type === 'FOCUS'
-                              ? 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400'
-                              : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400'
+                              ? 'bg-primary/15 text-primary'
+                              : 'bg-success/15 text-success'
                           }`}
                         >
                           {s.session_type.replace('_', ' ')}
                         </span>
                       </td>
-                      <td className="py-3 px-3 text-gray-800 dark:text-gray-200 max-w-[200px] truncate">
+                      <td className="py-3 px-3 text-foreground max-w-[200px] truncate">
                         {s.task_title || '-'}
                       </td>
-                      <td className="py-3 px-3 text-gray-700 dark:text-gray-300">
+                      <td className="py-3 px-3 text-muted-foreground">
                         {mins} min
                       </td>
                       <td className="py-3 px-3">
                         <span
                           className={`px-2 py-0.5 rounded text-[10px] font-extrabold ${
                             s.status === 'COMPLETED'
-                              ? 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-400'
+                              ? 'text-success bg-success/15'
                               : s.status === 'ABANDONED'
-                              ? 'text-rose-600 bg-rose-50 dark:bg-rose-950/40 dark:text-rose-400'
-                              : 'text-amber-600 bg-amber-50 dark:bg-amber-950/40 dark:text-amber-400'
+                              ? 'text-destructive bg-destructive/15'
+                              : 'text-warning bg-warning/15'
                           }`}
                         >
                           {s.status}

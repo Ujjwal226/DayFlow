@@ -3,6 +3,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Tuple
 from fastapi import HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -72,17 +73,17 @@ class AuthService:
         )
         return raw_token
 
-    def register(self, payload: UserRegisterRequest) -> UserResponse:
-        """Register a new user account and dispatch verification email."""
+    def register(self, payload: UserRegisterRequest) -> MessageResponse:
+        """Register a new user account and dispatch verification email without revealing account existence."""
+        generic_msg = "If an account can be created for this email address, you will receive further instructions."
         normalized_email = payload.email.strip().lower()
 
         existing_user = self.user_repo.get_by_email(normalized_email)
         if existing_user:
+            # Perform Argon2id work to mitigate timing-based account enumeration
+            verify_dummy_password(payload.password)
             logger.warning("Registration attempt for existing email: %s", normalized_email)
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="An account with this email address already exists.",
-            )
+            return MessageResponse(message=generic_msg)
 
         hashed_pwd = hash_password(payload.password)
 
@@ -93,7 +94,13 @@ class AuthService:
             is_active=True,
             is_verified=False,
         )
-        created_user = self.user_repo.create(user)
+        try:
+            created_user = self.user_repo.create(user)
+        except IntegrityError:
+            self.db.rollback()
+            logger.warning("Concurrent registration attempt for existing email: %s", normalized_email)
+            return MessageResponse(message=generic_msg)
+
         logger.info("Successfully registered user id=%s email=%s", created_user.id, created_user.email)
 
         # Dispatch verification email
@@ -102,7 +109,7 @@ class AuthService:
         except Exception as exc:
             logger.error("Failed to send verification email: %s", exc)
 
-        return UserResponse.model_validate(created_user)
+        return MessageResponse(message=generic_msg)
 
     def verify_email(self, payload: VerifyEmailRequest) -> MessageResponse:
         """Verify an account email using a single-use token."""
@@ -267,6 +274,7 @@ class AuthService:
 
         # Hash new password using Argon2id
         user.hashed_password = hash_password(payload.new_password)
+        user.tokens_valid_after = datetime.now(timezone.utc)
         self.db.add(user)
 
         # Consume token
@@ -328,6 +336,13 @@ class AuthService:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Your account has been deactivated. Please contact support.",
+            )
+
+        if not user.is_verified:
+            logger.warning("Login attempt for unverified user id=%s", user.id)
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Please verify your email address before logging in.",
             )
 
         # Successful authentication: reset account-level login attempt counter
@@ -438,7 +453,12 @@ class AuthService:
             logger.info("Successfully revoked refresh token id=%s", token_record.id)
 
     def logout_all(self, user_id: uuid.UUID) -> int:
-        """Revoke all active refresh tokens for the given user."""
+        """Revoke all active refresh tokens and invalidate active access tokens for the given user."""
+        user = self.user_repo.get_by_id(user_id)
+        if user:
+            user.tokens_valid_after = datetime.now(timezone.utc)
+            self.db.add(user)
         count = self.token_repo.revoke_all_user_tokens(user_id)
+        self.db.commit()
         logger.info("Revoked %d active refresh tokens for user id=%s", count, user_id)
         return count

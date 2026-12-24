@@ -260,9 +260,12 @@ class IntegrationRepository:
         )
         return self.db.execute(stmt).scalar_one_or_none() is not None
 
-    def get_executions_by_rule(self, rule_id: uuid.UUID, limit: int = 50) -> List[AutomationExecution]:
+    def get_executions_by_rule(self, rule_id: uuid.UUID, user_id: uuid.UUID, limit: int = 50) -> List[AutomationExecution]:
         stmt = select(AutomationExecution).where(
-            AutomationExecution.rule_id == rule_id
+            and_(
+                AutomationExecution.rule_id == rule_id,
+                AutomationExecution.user_id == user_id,
+            )
         ).order_by(desc(AutomationExecution.created_at)).limit(limit)
         return list(self.db.execute(stmt).scalars().all())
 

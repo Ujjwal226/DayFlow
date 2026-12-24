@@ -1,0 +1,26 @@
+# ==============================================================================
+# DayFlow — Production Caddyfile Example
+# ==============================================================================
+# Host-based Caddy reverse proxy for the FastAPI backend.
+#
+# Required DNS:
+#   - A record:     api.yourdomain.com -> <Oracle-VM-Public-IP>
+#   - CNAME record: app.yourdomain.com -> <Cloudflare-Pages-Domain>
+#
+# Required Firewall (Oracle Cloud Security List + OS ufw/iptables):
+#   - Allow inbound TCP 80  (HTTP -> HTTPS redirect & ACME challenge)
+#   - Allow inbound TCP 443 (HTTPS)
+#   - Allow inbound TCP 22  (SSH, restrict to your IP)
+#   - Keep TCP 8000 (backend) and TCP 5432 (PostgreSQL) CLOSED publicly.
+# ==============================================================================
+
+api.yourdomain.com {
+    header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+
+    reverse_proxy 127.0.0.1:8000 {
+        header_up Host {host}
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+    }
+}

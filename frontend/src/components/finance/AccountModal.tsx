@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { FinancialAccount, FinancialAccountCreate, FinancialAccountType } from '../../types/finance';
 import { X } from 'lucide-react';
 
@@ -25,6 +25,18 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   const [description, setDescription] = useState(initialData?.description || '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setName(initialData?.name || '');
+      setAccountType(initialData?.account_type || 'BANK_ACCOUNT');
+      setCurrency(initialData?.currency || 'USD');
+      setOpeningBalance(initialData?.opening_balance || '0.00');
+      setInstitutionName(initialData?.institution_name || '');
+      setDescription(initialData?.description || '');
+      setError(null);
+    }
+  }, [isOpen, initialData]);
 
   if (!isOpen) return null;
 

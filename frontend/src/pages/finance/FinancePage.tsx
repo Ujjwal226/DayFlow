@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { apiClient } from '../../api/client';
 import { financeApi } from '../../api/finance';
 import {
   FinanceDashboardOverview,
@@ -55,6 +56,10 @@ export const FinancePage: React.FC = () => {
   const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
   const [isBudgetModalOpen, setIsBudgetModalOpen] = useState(false);
+  const [editingBudget, setEditingBudget] = useState<Budget | null>(null);
+  const [isSavingsGoalModalOpen, setIsSavingsGoalModalOpen] = useState(false);
+  const [newGoalName, setNewGoalName] = useState('');
+  const [newGoalTarget, setNewGoalTarget] = useState('');
   const [isSavingsEntryModalOpen, setIsSavingsEntryModalOpen] = useState(false);
   const [selectedSavingsGoal, setSelectedSavingsGoal] = useState<FinancialSavingsGoal | null>(null);
 
@@ -130,7 +135,12 @@ export const FinancePage: React.FC = () => {
   };
 
   const handleCreateBudget = async (data: BudgetCreate) => {
-    await financeApi.createBudget(data);
+    if (editingBudget) {
+      await financeApi.updateBudget(editingBudget.id, data);
+    } else {
+      await financeApi.createBudget(data);
+    }
+    setEditingBudget(null);
     loadData();
   };
 
@@ -141,13 +151,37 @@ export const FinancePage: React.FC = () => {
     }
   };
 
+  const handleCreateSavingsGoal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newGoalName.trim() || !newGoalTarget) return;
+    await financeApi.createSavingsGoal({
+      title: newGoalName.trim(),
+      target_amount: newGoalTarget,
+      currency: selectedCurrency,
+    });
+    setNewGoalName('');
+    setNewGoalTarget('');
+    setIsSavingsGoalModalOpen(false);
+    loadData();
+  };
+
   const handleAddSavingsEntry = async (goalId: string, data: SavingsGoalEntryCreate) => {
     await financeApi.addSavingsEntry(goalId, data);
     loadData();
   };
 
-  const handleExportCsv = () => {
-    window.open(financeApi.getExportCsvUrl(), '_blank');
+  const handleExportCsv = async () => {
+    const response = await apiClient.get(financeApi.getExportCsvUrl(), {
+      responseType: 'blob',
+    });
+    const url = window.URL.createObjectURL(new Blob([response.data], { type: 'text/csv' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', 'transactions.csv');
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
   };
 
   return (
@@ -158,15 +192,15 @@ export const FinancePage: React.FC = () => {
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
             Personal Finance
           </h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400">
+          <p className="text-sm text-muted-foreground mt-1">
             Multi-currency ledger, accounts, budgets, and savings goals
           </p>
         </div>
 
-        <div className="flex items-center space-x-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={handleExportCsv}
-            className="inline-flex items-center space-x-1.5 px-3 py-2 text-xs font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 shadow-sm transition-colors"
+            className="inline-flex items-center space-x-1.5 px-3 py-2 text-xs font-medium text-foreground bg-card border border-border rounded-lg hover:bg-muted shadow-sm transition-colors"
           >
             <Download className="w-4 h-4" />
             <span>Export CSV</span>
@@ -174,7 +208,7 @@ export const FinancePage: React.FC = () => {
           <button
             onClick={() => setIsTransferModalOpen(true)}
             disabled={accounts.length < 2}
-            className="inline-flex items-center space-x-1.5 px-3 py-2 text-xs font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-40 shadow-sm transition-colors"
+            className="inline-flex items-center space-x-1.5 px-3 py-2 text-xs font-medium text-foreground bg-card border border-border rounded-lg hover:bg-muted disabled:opacity-40 shadow-sm transition-colors"
           >
             <ArrowRightLeft className="w-4 h-4" />
             <span>Transfer</span>
@@ -182,7 +216,7 @@ export const FinancePage: React.FC = () => {
           <button
             onClick={() => setIsTransactionModalOpen(true)}
             disabled={accounts.length === 0}
-            className="inline-flex items-center space-x-1.5 px-3 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 rounded-lg shadow-sm transition-colors"
+            className="inline-flex items-center space-x-1.5 px-3 py-2 text-xs font-medium text-primary-foreground bg-primary hover:bg-primary-hover disabled:opacity-40 rounded-lg shadow-sm transition-colors"
           >
             <Plus className="w-4 h-4" />
             <span>Add Transaction</span>
@@ -200,55 +234,50 @@ export const FinancePage: React.FC = () => {
       )}
 
       {/* Tabs */}
-      <div className="border-b border-gray-200 dark:border-gray-700">
-        <nav className="flex space-x-4">
+      <div className="border-b border-border overflow-x-auto">
+        <nav className="flex space-x-4 min-w-max">
           <button
             onClick={() => setActiveTab('OVERVIEW')}
-            className={`pb-3 text-sm font-medium border-b-2 transition-colors ${
-              activeTab === 'OVERVIEW'
-                ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
-                : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400'
-            }`}
+            className={`pb-3 text-sm font-medium border-b-2 transition-colors ${activeTab === 'OVERVIEW'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
           >
             Overview
           </button>
           <button
             onClick={() => setActiveTab('ACCOUNTS')}
-            className={`pb-3 text-sm font-medium border-b-2 transition-colors ${
-              activeTab === 'ACCOUNTS'
-                ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
-                : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400'
-            }`}
+            className={`pb-3 text-sm font-medium border-b-2 transition-colors ${activeTab === 'ACCOUNTS'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
           >
             Accounts ({accounts.filter((a) => !a.is_archived).length})
           </button>
           <button
             onClick={() => setActiveTab('TRANSACTIONS')}
-            className={`pb-3 text-sm font-medium border-b-2 transition-colors ${
-              activeTab === 'TRANSACTIONS'
-                ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
-                : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400'
-            }`}
+            className={`pb-3 text-sm font-medium border-b-2 transition-colors ${activeTab === 'TRANSACTIONS'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
           >
             Transactions
           </button>
           <button
             onClick={() => setActiveTab('BUDGETS')}
-            className={`pb-3 text-sm font-medium border-b-2 transition-colors ${
-              activeTab === 'BUDGETS'
-                ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
-                : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400'
-            }`}
+            className={`pb-3 text-sm font-medium border-b-2 transition-colors ${activeTab === 'BUDGETS'
+              ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
+              : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400'
+              }`}
           >
             Budgets ({budgets.length})
           </button>
           <button
             onClick={() => setActiveTab('SAVINGS')}
-            className={`pb-3 text-sm font-medium border-b-2 transition-colors ${
-              activeTab === 'SAVINGS'
-                ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
-                : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400'
-            }`}
+            className={`pb-3 text-sm font-medium border-b-2 transition-colors ${activeTab === 'SAVINGS'
+              ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
+              : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400'
+              }`}
           >
             Savings Goals ({savingsGoals.length})
           </button>
@@ -390,7 +419,10 @@ export const FinancePage: React.FC = () => {
                 <BudgetCard
                   key={b.id}
                   budget={b}
-                  onEdit={() => {}}
+                  onEdit={(budget) => {
+                    setEditingBudget(budget);
+                    setIsBudgetModalOpen(true);
+                  }}
                   onDelete={handleDeleteBudget}
                 />
               ))}
@@ -403,7 +435,7 @@ export const FinancePage: React.FC = () => {
         <div className="space-y-4">
           <div className="flex justify-end">
             <button
-              onClick={() => {}}
+              onClick={() => setIsSavingsGoalModalOpen(true)}
               className="inline-flex items-center space-x-1.5 px-3 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm transition-colors"
             >
               <Plus className="w-4 h-4" />
@@ -426,8 +458,8 @@ export const FinancePage: React.FC = () => {
                     setSelectedSavingsGoal(goal);
                     setIsSavingsEntryModalOpen(true);
                   }}
-                  onEdit={() => {}}
-                  onDelete={() => {}}
+                  onEdit={() => { }}
+                  onDelete={() => { }}
                 />
               ))}
             </div>
@@ -474,10 +506,63 @@ export const FinancePage: React.FC = () => {
 
       <BudgetModal
         isOpen={isBudgetModalOpen}
-        onClose={() => setIsBudgetModalOpen(false)}
+        onClose={() => {
+          setIsBudgetModalOpen(false);
+          setEditingBudget(null);
+        }}
         onSubmit={handleCreateBudget}
         categories={categories}
+        initialData={editingBudget}
       />
+
+      {isSavingsGoalModalOpen && (
+        <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-card border border-border rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+            <h3 className="text-base font-bold text-foreground">New Savings Goal</h3>
+            <form onSubmit={handleCreateSavingsGoal} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-foreground mb-1">Goal Name</label>
+                <input
+                  type="text"
+                  required
+                  value={newGoalName}
+                  onChange={(e) => setNewGoalName(e.target.value)}
+                  placeholder="e.g., Emergency Fund"
+                  className="w-full px-3 py-2 text-sm bg-background border border-border rounded-lg text-foreground"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-foreground mb-1">Target Amount ({selectedCurrency})</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  required
+                  value={newGoalTarget}
+                  onChange={(e) => setNewGoalTarget(e.target.value)}
+                  placeholder="1000.00"
+                  className="w-full px-3 py-2 text-sm bg-background border border-border rounded-lg text-foreground"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsSavingsGoalModalOpen(false)}
+                  className="px-3 py-1.5 text-xs text-muted-foreground border border-border rounded-lg hover:bg-muted"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-3 py-1.5 text-xs text-primary-foreground bg-primary rounded-lg hover:bg-primary-hover"
+                >
+                  Create Goal
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       <SavingsEntryModal
         isOpen={isSavingsEntryModalOpen}

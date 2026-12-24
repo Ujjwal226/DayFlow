@@ -72,6 +72,27 @@ def get_current_user(
             detail="Inactive user account.",
         )
 
+    if not user.is_verified:
+        logger.warning("Authenticated user id=%s is unverified", user_uuid)
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Email verification required.",
+        )
+
+    if user.tokens_valid_after is not None:
+        token_iat = payload.get("iat")
+        valid_after = user.tokens_valid_after
+        if valid_after.tzinfo is None:
+            from datetime import timezone as dt_timezone
+            valid_after = valid_after.replace(tzinfo=dt_timezone.utc)
+        if token_iat is None or float(token_iat) < valid_after.timestamp():
+            logger.warning("Access token for user id=%s invalidated by tokens_valid_after", user_uuid)
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Token has been revoked.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
     return user
 
 

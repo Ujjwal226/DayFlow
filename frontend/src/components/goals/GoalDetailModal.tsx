@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Plus,
@@ -11,7 +11,7 @@ import {
   Activity,
   Check,
 } from 'lucide-react';
-import { Goal, Milestone, MilestoneCreatePayload } from '../../types/goal';
+import { Goal, GoalActivity, Milestone, MilestoneCreatePayload } from '../../types/goal';
 import { Task } from '../../types/task';
 import { goalsApi } from '../../api/goals';
 
@@ -31,6 +31,28 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
   availableTasks = [],
 }) => {
   const [activeTab, setActiveTab] = useState<'milestones' | 'tasks' | 'activity'>('milestones');
+  const [activities, setActivities] = useState<GoalActivity[]>([]);
+  const [activitiesLoading, setActivitiesLoading] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen || !goal || activeTab !== 'activity') return;
+    let cancelled = false;
+    setActivitiesLoading(true);
+    goalsApi
+      .getGoalActivities(goal.id)
+      .then((data) => {
+        if (!cancelled) setActivities(data);
+      })
+      .catch(() => {
+        if (!cancelled) setActivities([]);
+      })
+      .finally(() => {
+        if (!cancelled) setActivitiesLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, goal, activeTab]);
 
   // Milestone creation form
   const [newMilestoneTitle, setNewMilestoneTitle] = useState('');
@@ -516,8 +538,29 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
 
           {/* ACTIVITY TAB */}
           {activeTab === 'activity' && (
-            <div className="space-y-2 text-center py-6 text-xs text-slate-400">
-              Audit activity logs are tracked securely in the database for each lifecycle mutation.
+            <div className="space-y-2.5 py-2">
+              {activitiesLoading ? (
+                <div className="text-center py-6 text-xs text-slate-400">Loading activity...</div>
+              ) : activities.length === 0 ? (
+                <div className="text-center py-6 text-xs text-slate-400">
+                  No activity recorded for this goal yet.
+                </div>
+              ) : (
+                activities.map((act) => (
+                  <div
+                    key={act.id}
+                    className="p-3 rounded-xl bg-slate-800/50 border border-slate-700/60 flex flex-col gap-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-slate-200">{act.description}</span>
+                      <span className="text-[11px] text-slate-400 shrink-0">
+                        {new Date(act.created_at).toLocaleString()}
+                      </span>
+                    </div>
+                    <span className="text-[11px] text-indigo-400 font-medium">{act.action}</span>
+                  </div>
+                ))
+              )}
             </div>
           )}
         </div>
