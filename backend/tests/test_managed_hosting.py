@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.core.config import settings
 from app.main import app
-from app.services.email_service import ResendEmailProvider, get_email_provider
+from app.services.email_service import ResendEmailProvider, SendlibertyEmailProvider, get_email_provider
 
 
 def test_dockerfile_uses_dynamic_render_port():
@@ -111,3 +111,103 @@ def test_scheduler_trigger_respects_postgres_advisory_lock(client, monkeypatch):
             headers={"Authorization": "Bearer super-secret-trigger-token"},
         )
         assert resp.status_code == 409
+
+
+def test_sendliberty_verification_and_reset_arbitrary_recipients(monkeypatch):
+    monkeypatch.setattr(settings, "EMAIL_PROVIDER", "sendliberty")
+    monkeypatch.setattr(settings, "SENDLIBERTY_API_KEY", "sl_test_dummy_key")
+    monkeypatch.setattr(settings, "EMAIL_FROM", "sender@gmail.com")
+    monkeypatch.setattr(settings, "EMAIL_FROM_NAME", "DayFlow")
+
+    provider = get_email_provider()
+    assert isinstance(provider, SendlibertyEmailProvider)
+
+    mock_response = MagicMock()
+    mock_response.raise_for_status.return_value = None
+
+    with patch("app.services.email_service.httpx.post", return_value=mock_response) as mock_post:
+        provider.send_verification_email(
+            "alice@example.org",
+            "Alice",
+            "https://dayflow-3sv.pages.dev/verify-email?token=abc",
+        )
+        provider.send_password_reset_email(
+            "bob@company.io",
+            "Bob",
+            "https://dayflow-3sv.pages.dev/reset-password?token=xyz",
+        )
+        assert mock_post.call_count == 2
+        first_call = mock_post.call_args_list[0].kwargs
+        second_call = mock_post.call_args_list[1].kwargs
+        assert first_call["headers"]["Authorization"] == "Bearer sl_test_dummy_key"
+        assert first_call["json"]["from"] == "DayFlow <sender@gmail.com>"
+        assert first_call["json"]["to"] == "alice@example.org"
+        assert second_call["json"]["to"] == "bob@company.io"
+
+
+def test_sendliberty_invalid_config_fails_clearly(monkeypatch):
+    monkeypatch.setattr(settings, "SENDLIBERTY_API_KEY", "")
+    monkeypatch.setattr(settings, "EMAIL_FROM", "sender@gmail.com")
+    with pytest.raises(ValueError, match="SENDLIBERTY_API_KEY"):
+        SendlibertyEmailProvider()
+
+    monkeypatch.setattr(settings, "SENDLIBERTY_API_KEY", "sl_test_dummy_key")
+    monkeypatch.setattr(settings, "EMAIL_FROM", "")
+    with pytest.raises(ValueError, match="EMAIL_FROM"):
+        SendlibertyEmailProvider()
+
+
+def test_sendliberty_auth_error_does_not_retry(monkeypatch):
+    monkeypatch.setattr(settings, "SENDLIBERTY_API_KEY", "sl_test_dummy_key")
+    monkeypatch.setattr(settings, "EMAIL_FROM", "sender@gmail.com")
+    provider = SendlibertyEmailProvider()
+
+    req = httpx.Request("POST", "https://sendliberty.com/api/send")
+    resp = httpx.Response(401, request=req)
+    with patch(
+        "app.services.email_service.httpx.post",
+        side_effect=httpx.HTTPStatusError("Unauthorized", request=req, response=resp),
+    ) as mock_post:
+        with pytest.raises(RuntimeError, match="HTTP 401"):
+            provider.send_verification_email("user@example.com", "User", "https://dayflow-3sv.pages.dev/verify")
+        assert mock_post.call_count == 1
+
+
+def test_sendliberty_rate_limit_429_respects_retry_after(monkeypatch):
+    monkeypatch.setattr(settings, "SENDLIBERTY_API_KEY", "sl_test_dummy_key")
+    monkeypatch.setattr(settings, "EMAIL_FROM", "sender@gmail.com")
+    provider = SendlibertyEmailProvider()
+
+    req = httpx.Request("POST", "https://sendliberty.com/api/send")
+    resp_429 = httpx.Response(429, request=req, headers={"Retry-After": "0"})
+    resp_ok = MagicMock()
+    resp_ok.raise_for_status.return_value = None
+
+    with patch("app.services.email_service.time.sleep") as mock_sleep, patch(
+        "app.services.email_service.httpx.post",
+        side_effect=[httpx.HTTPStatusError("Rate Limited", request=req, response=resp_429), resp_ok],
+    ) as mock_post:
+        provider.send_password_reset_email("user@example.com", "User", "https://dayflow-3sv.pages.dev/reset")
+        assert mock_post.call_count == 2
+        mock_sleep.assert_called_once_with(0.0)
+
+
+def test_sendliberty_timeout_and_5xx(monkeypatch):
+    monkeypatch.setattr(settings, "SENDLIBERTY_API_KEY", "sl_test_dummy_key")
+    monkeypatch.setattr(settings, "EMAIL_FROM", "sender@gmail.com")
+    provider = SendlibertyEmailProvider()
+
+    with patch("app.services.email_service.httpx.post", side_effect=httpx.TimeoutException("timed out")) as mock_post:
+        with pytest.raises(RuntimeError, match="timed out"):
+            provider.send_verification_email("user@example.com", "User", "https://dayflow-3sv.pages.dev/verify")
+        assert mock_post.call_count == 2
+
+    req = httpx.Request("POST", "https://sendliberty.com/api/send")
+    resp_503 = httpx.Response(503, request=req)
+    with patch(
+        "app.services.email_service.httpx.post",
+        side_effect=httpx.HTTPStatusError("Service Unavailable", request=req, response=resp_503),
+    ) as mock_post:
+        with pytest.raises(RuntimeError, match="HTTP 503"):
+            provider.send_password_reset_email("user@example.com", "User", "https://dayflow-3sv.pages.dev/reset")
+        assert mock_post.call_count == 2

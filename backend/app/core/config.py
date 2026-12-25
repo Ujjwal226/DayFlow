@@ -84,9 +84,11 @@ class Settings(BaseSettings):
     SCHEDULER_SHUTDOWN_TIMEOUT_SECONDS: int = 10
     SCHEDULER_TRIGGER_TOKEN: str = ""
 
-    # HTTPS Email Provider Settings (Resend REST API)
+    # HTTPS Email Provider Settings (Resend & Sendliberty REST APIs)
     RESEND_API_KEY: str = ""
     RESEND_API_URL: str = "https://api.resend.com/emails"
+    SENDLIBERTY_API_KEY: str = ""
+    SENDLIBERTY_API_URL: str = "https://sendliberty.com/api/send"
     EMAIL_HTTP_TIMEOUT_SECONDS: float = 10.0
 
     # Integration & Security Encryption Settings (Fernet: AES-128-CBC + HMAC-SHA256)
@@ -178,6 +180,11 @@ class Settings(BaseSettings):
                 raise ValueError("REFRESH_COOKIE_SECURE must be True in production!")
             if self.EMAIL_PROVIDER == "development":
                 raise ValueError("Development email provider cannot be used in production environment!")
+            if self.EMAIL_PROVIDER == "sendliberty":
+                if not self.SENDLIBERTY_API_KEY.strip():
+                    raise ValueError("SENDLIBERTY_API_KEY must be configured when EMAIL_PROVIDER=sendliberty!")
+                if not self.EMAIL_FROM.strip() or self.EMAIL_FROM.endswith(".local"):
+                    raise ValueError("A valid EMAIL_FROM sender address must be configured for Sendliberty!")
             if not self.RATE_LIMIT_SALT or self.RATE_LIMIT_SALT in (
                 "dayflow-rate-limit-salt-change-me",
                 "replace-with-a-secure-salt-for-rate-limiting-in-production",
