@@ -52,9 +52,12 @@ export const RegisterForm: React.FC = () => {
         email: trimmedEmail,
         password,
       });
-      // Redirect to login with success alert
+      // Redirect to login with verification instructions
       navigate('/login', {
-        state: { message: 'Account created successfully! You can now sign in.' },
+        state: {
+          message:
+            "Your account has been created successfully! Please check your inbox and verify your email address before signing in. If you don't see the email, please check your Spam or Junk folder.",
+        },
         replace: true,
       });
     } catch (err: unknown) {
@@ -68,9 +71,21 @@ export const RegisterForm: React.FC = () => {
   return (
     <form onSubmit={handleSubmit} className="space-y-4" noValidate>
       {error && (
-        <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-sm flex items-start gap-2.5">
-          <AlertCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
-          <span>{error}</span>
+        <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-sm space-y-2">
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+            <span>{error}</span>
+          </div>
+          {error.toLowerCase().includes('already exists') && (
+            <div className="flex items-center gap-4 pl-7 text-xs font-medium">
+              <Link to="/login" className="text-emerald-400 hover:text-emerald-300 underline">
+                Sign In
+              </Link>
+              <Link to="/forgot-password" className="text-emerald-400 hover:text-emerald-300 underline">
+                Forgot Password
+              </Link>
+            </div>
+          )}
         </div>
       )}
 

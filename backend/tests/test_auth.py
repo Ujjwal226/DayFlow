@@ -100,9 +100,9 @@ def test_registration_duplicate_email(client, test_user, db_session):
             "password": "SecurePassword1",
         },
     )
-    assert res.status_code == 202
+    assert res.status_code == 409
     data = res.json()
-    assert data["message"] == "If an account can be created for this email address, you will receive further instructions."
+    assert data["detail"] == "An account with this email address already exists. Please sign in instead. If you've forgotten your password, use Forgot Password."
     assert "access_token" not in data
     assert "dayflow_refresh_token" not in res.cookies
 

@@ -83,7 +83,10 @@ class AuthService:
             # Perform Argon2id work to mitigate timing-based account enumeration
             verify_dummy_password(payload.password)
             logger.warning("Registration attempt for existing email: %s", normalized_email)
-            return MessageResponse(message=generic_msg)
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An account with this email address already exists. Please sign in instead. If you've forgotten your password, use Forgot Password.",
+            )
 
         hashed_pwd = hash_password(payload.password)
 
@@ -99,7 +102,10 @@ class AuthService:
         except IntegrityError:
             self.db.rollback()
             logger.warning("Concurrent registration attempt for existing email: %s", normalized_email)
-            return MessageResponse(message=generic_msg)
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An account with this email address already exists. Please sign in instead. If you've forgotten your password, use Forgot Password.",
+            )
 
         logger.info("Successfully registered user id=%s email=%s", created_user.id, created_user.email)
 

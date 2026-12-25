@@ -143,6 +143,97 @@ describe('Authentication Components', () => {
         });
       });
     });
+
+    it('displays duplicate-account message with Sign In and Forgot Password links on 409', async () => {
+      vi.mocked(mockAuthContext.register).mockRejectedValueOnce(
+        new Error(
+          "An account with this email address already exists. Please sign in instead. If you've forgotten your password, use Forgot Password."
+        )
+      );
+
+      render(
+        <AuthContext.Provider value={mockAuthContext}>
+          <MemoryRouter>
+            <RegisterForm />
+          </MemoryRouter>
+        </AuthContext.Provider>
+      );
+
+      await userEvent.type(screen.getByLabelText(/full name/i), 'Alex Morgan');
+      await userEvent.type(screen.getByLabelText(/email address/i), 'alex@example.com');
+      await userEvent.type(screen.getByLabelText(/^password/i), 'ValidPassword123!');
+      await userEvent.type(screen.getByLabelText(/^confirm password/i), 'ValidPassword123!');
+      await userEvent.click(screen.getByRole('button', { name: /create account/i }));
+
+      expect(
+        await screen.findByText(/an account with this email address already exists/i)
+      ).toBeInTheDocument();
+      expect(screen.getAllByRole('link', { name: /sign in/i })[0]).toHaveAttribute('href', '/login');
+      expect(screen.getByRole('link', { name: /forgot password/i })).toHaveAttribute(
+        'href',
+        '/forgot-password'
+      );
+    });
+  });
+
+  describe('Verification UX', () => {
+    it('displays verification and Spam/Junk guidance when redirected from registration', () => {
+      render(
+        <AuthContext.Provider value={mockAuthContext}>
+          <MemoryRouter
+            initialEntries={[
+              {
+                pathname: '/login',
+                state: {
+                  message:
+                    "Your account has been created successfully! Please check your inbox and verify your email address before signing in. If you don't see the email, please check your Spam or Junk folder.",
+                },
+              },
+            ]}
+          >
+            <LoginForm />
+          </MemoryRouter>
+        </AuthContext.Provider>
+      );
+
+      expect(
+        screen.getByText(/please check your inbox and verify your email address before signing in/i)
+      ).toBeInTheDocument();
+      expect(screen.getByText(/spam or junk folder/i)).toBeInTheDocument();
+    });
+
+    it('displays unverified login warning and resend verification button', async () => {
+      vi.mocked(mockAuthContext.login).mockRejectedValueOnce(
+        new Error('Email address is not verified. Please verify your email before logging in.')
+      );
+      vi.mocked(mockAuthContext.resendVerification).mockResolvedValueOnce(
+        'Verification email sent.'
+      );
+
+      render(
+        <AuthContext.Provider value={mockAuthContext}>
+          <MemoryRouter>
+            <LoginForm />
+          </MemoryRouter>
+        </AuthContext.Provider>
+      );
+
+      await userEvent.type(screen.getByLabelText(/email address/i), 'unverified@example.com');
+      await userEvent.type(screen.getByLabelText(/^password/i), 'ValidPassword123!');
+      await userEvent.click(screen.getByRole('button', { name: /sign in/i }));
+
+      expect(
+        await screen.findByText(/your email address hasn't been verified yet/i)
+      ).toBeInTheDocument();
+      expect(screen.getByText(/spam or junk folder/i)).toBeInTheDocument();
+
+      const resendBtn = screen.getByRole('button', { name: /resend verification email/i });
+      await userEvent.click(resendBtn);
+
+      await waitFor(() => {
+        expect(mockAuthContext.resendVerification).toHaveBeenCalledWith('unverified@example.com');
+      });
+    });
   });
 });
 

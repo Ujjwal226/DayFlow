@@ -4,7 +4,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { Eye, EyeOff, Loader2, AlertCircle } from 'lucide-react';
 
 export const LoginForm: React.FC = () => {
-  const { login } = useAuth();
+  const { login, resendVerification } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -12,6 +12,9 @@ export const LoginForm: React.FC = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isUnverifiedError, setIsUnverifiedError] = useState(false);
+  const [resendStatus, setResendStatus] = useState<string | null>(null);
+  const [isResending, setIsResending] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Check if we were redirected from registration with success message
@@ -21,6 +24,8 @@ export const LoginForm: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setIsUnverifiedError(false);
+    setResendStatus(null);
 
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
@@ -41,9 +46,32 @@ export const LoginForm: React.FC = () => {
       navigate(fromLocation, { replace: true });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Invalid email or password.';
-      setError(msg);
+      const lower = msg.toLowerCase();
+      if (lower.includes('not verified') || lower.includes('verify your email')) {
+        setIsUnverifiedError(true);
+        setError(
+          "Your email address hasn't been verified yet. Please check your inbox and click the verification link before signing in. If you can't find the email, check your Spam or Junk folder."
+        );
+      } else {
+        setError(msg);
+      }
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) return;
+    setIsResending(true);
+    setResendStatus(null);
+    try {
+      await resendVerification(trimmedEmail);
+      setResendStatus('Verification email sent. Please check your inbox and Spam or Junk folder.');
+    } catch (err: unknown) {
+      setResendStatus(err instanceof Error ? err.message : 'Unable to resend verification email.');
+    } finally {
+      setIsResending(false);
     }
   };
 
@@ -56,9 +84,30 @@ export const LoginForm: React.FC = () => {
       )}
 
       {error && (
-        <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-sm flex items-start gap-2.5">
-          <AlertCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
-          <span>{error}</span>
+        <div
+          className={`p-3.5 rounded-xl border text-sm space-y-2 ${
+            isUnverifiedError
+              ? 'bg-amber-500/10 border-amber-500/20 text-amber-300'
+              : 'bg-rose-500/10 border-rose-500/20 text-rose-300'
+          }`}
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className={`w-5 h-5 shrink-0 mt-0.5 ${isUnverifiedError ? 'text-amber-400' : 'text-rose-400'}`} />
+            <span>{error}</span>
+          </div>
+          {isUnverifiedError && (
+            <div className="pl-7 space-y-1.5">
+              <button
+                type="button"
+                onClick={handleResendVerification}
+                disabled={isResending}
+                className="text-xs font-medium text-emerald-400 hover:text-emerald-300 underline disabled:opacity-50"
+              >
+                {isResending ? 'Sending verification email...' : 'Resend verification email'}
+              </button>
+              {resendStatus && <p className="text-xs text-slate-300">{resendStatus}</p>}
+            </div>
+          )}
         </div>
       )}
 
